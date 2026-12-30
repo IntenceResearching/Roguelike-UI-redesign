@@ -603,16 +603,12 @@ function Install(catalog)
         end
     end
 
-    -- Cards are none of our business: the mod's offer window is left exactly as
-    -- it is, we only read the offers so the sheet can say how many are waiting.
-    local offer = modules.offer
-    if type(offer) == 'table' and type(offer.OnOffers) == 'function' then
-        offerOriginal.onOffers = offer.OnOffers
-        offer.OnOffers = function(offers)
-            if type(offers) == 'table' then state.offers = offers end
-            if offerOriginal.onOffers then pcall(offerOriginal.onOffers, offers) end
-        end
-    end
+    -- Cards: not wrapped, not read, not touched. Wrapping OnOffers was a way to
+    -- show the redesign's own window; the cost was that the mod's offer flow went
+    -- through our pcall, and a wrapped handler that quietly failed leaves the
+    -- player with no cards at all - which is exactly what happened. The offers
+    -- reach us through Sync.RLX anyway (bridge.RoguiSync), so there is nothing to
+    -- gain here and a whole feature to lose.
 
     state.installed = true
     log('bridge installed (the sheet takes the mod panel\'s slot, cards untouched)')

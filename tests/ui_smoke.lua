@@ -571,7 +571,7 @@ eq(payload.picks, 2, 'pushed picks survive normalisation')
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_7', version = 7 }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_8', version = 8 }
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')

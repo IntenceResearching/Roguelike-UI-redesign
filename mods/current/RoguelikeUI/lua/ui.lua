@@ -548,12 +548,9 @@ local function BuildCards()
             elseif event.Type == 'MouseExit' then
                 slot.bg:SetSolidColor(color('card'))
                 return true
-            elseif event.Type == 'ButtonRelease' then
-                local modifiers = event.Modifiers
-                if modifiers and modifiers.Left then
-                    PickCard(index)
-                    return true
-                end
+            elseif OnLeftPress(event) then
+                PickCard(index)
+                return true
             end
             return false
         end
@@ -570,12 +567,9 @@ local function BuildCards()
     reroll:EnableHitTest()
     reroll.Depth:Set(S.depth + 8)
     reroll.HandleEvent = function(self, event)
-        if event.Type == 'ButtonRelease' then
-            local modifiers = event.Modifiers
-            if modifiers and modifiers.Left then
-                if S.provider.RoguiReroll() then LOG('reroll sent') end
-                return true
-            end
+        if OnLeftPress(event) then
+            if S.provider.RoguiReroll() then LOG('reroll sent') end
+            return true
         end
         return false
     end
@@ -667,6 +661,17 @@ local function CycleConfig(key, values)
     RoguiRender()
 end
 
+--- Clicks in FAF arrive as 'ButtonPress' - the mod's own panels check exactly
+--- that (stat_panel.lua:393 and elsewhere). Waiting for 'ButtonRelease' with
+--- Modifiers.Left is why every button in the first in-game builds was dead: by
+--- the time the button is released, Left is no longer held.
+local function OnLeftPress(event)
+    if event.Type ~= 'ButtonPress' then return false end
+    local modifiers = event.Modifiers
+    if modifiers ~= nil and modifiers.Left ~= true then return false end
+    return true
+end
+
 local function BuildHeader()
     local header = S.Group(S.panel)
     header.Depth:Set(S.depth + 5)
@@ -710,12 +715,9 @@ local function BuildHeader()
                 button:SetSolidColor('00000000')
                 S.Tooltip.DestroyMouseoverDisplay()
                 return true
-            elseif event.Type == 'ButtonRelease' then
-                local modifiers = event.Modifiers
-                if modifiers and modifiers.Left then
-                    action()
-                    return true
-                end
+            elseif OnLeftPress(event) then
+                action()
+                return true
             end
             return false
         end
@@ -847,13 +849,10 @@ local function BuildSettings()
     close:EnableHitTest()
     close.Depth:Set(S.depth + 33)
     close.HandleEvent = function(self, event)
-        if event.Type == 'ButtonRelease' then
-            local modifiers = event.Modifiers
-            if modifiers and modifiers.Left then
-                S.settingsOpen = false
-                RoguiRender()
-                return true
-            end
+        if OnLeftPress(event) then
+            S.settingsOpen = false
+            RoguiRender()
+            return true
         end
         return false
     end
@@ -871,12 +870,9 @@ local function BuildSettings()
                 self:SetSolidColor(color('menuRowHover'))
             elseif event.Type == 'MouseExit' then
                 self:SetSolidColor(color('menuRow'))
-            elseif event.Type == 'ButtonRelease' then
-                local modifiers = event.Modifiers
-                if modifiers and modifiers.Left then
-                    CycleConfig(row.key, row.values)
-                    return true
-                end
+            elseif OnLeftPress(event) then
+                CycleConfig(row.key, row.values)
+                return true
             end
             return false
         end
@@ -906,7 +902,7 @@ local function BuildSettings()
     reset:EnableHitTest()
     reset.Depth:Set(S.depth + 33)
     reset.HandleEvent = function(self, event)
-        if event.Type == 'ButtonRelease' then
+        if OnLeftPress(event) then
             S.config.x = nil
             S.config.y = nil
             S.page = 0
@@ -969,10 +965,7 @@ local function BuildTab()
 
     local function Handle(self, event)
         local kind = event.Type
-        if kind == 'ButtonRelease' then
-            local modifiers = event.Modifiers
-            if modifiers and modifiers.Left then return Click() end
-            return false
+        if OnLeftPress(event) then return Click()
         elseif kind == 'MouseEnter' then
             Hover(true)
         elseif kind == 'MouseExit' then
@@ -1422,7 +1415,10 @@ local function RenderCells()
     for i = 1, MAX_CELLS do
         local cell = S.cells[i]
         local slot = placed[i]
-        local show = slot ~= nil and not collapsed and slot.page == S.page
+        -- No pages any more, so the saved page index cannot hide anything: a
+        -- stale `page = 1` from the multi-page builds used to leave the body
+        -- empty while the header still drew.
+        local show = slot ~= nil and not collapsed
         MarkTreeHidden(cell.bg, not show)
         if not show then cell.bg:DisableHitTest() end
         if show then
@@ -1565,21 +1561,38 @@ end
 --- Redraw everything from the current payload and configuration.
 function RoguiRender()
     if not S.panel or S.destroyed then return end
-    local ok, err = pcall(function()
-        RebuildPlan()
-        LayoutPanel()
-        RenderHeader()
-        RenderCells()
+    -- Each step is guarded on its own and named in the log: a render that dies
+    -- half way leaves a header and an empty body on screen, and without the step
+    -- name that is indistinguishable from "no data".
+    local function Step(name, fn)
+        local ok, err = pcall(fn)
+        if not ok then
+            S.failures = S.failures + 1
+            WARN_ONCE('render_' .. name, 'render step ' .. name .. ' failed: ' .. tostring(err))
+        end
+        return ok
+    end
+    Step('plan', RebuildPlan)
+    Step('layout', LayoutPanel)
+    Step('header', RenderHeader)
+    Step('cells', RenderCells)
+    Step('menu', function()
         if S.settings then TreeVisible(S.settings, S.settingsOpen and true or false) end
-        S.applied = false
-        ApplyVisibility()
+    end)
+    S.applied = false
+    Step('visible', ApplyVisibility)
+    Step('cards', function()
         if OverlayAllowed() then ShowOffer(S.payload) else RenderCards(false, false) end
     end)
-    if not ok then
-        S.failures = S.failures + 1
-        if S.failures <= 3 then
-            WARN_ONCE('render', 'render failed: ' .. tostring(err))
-        end
+    local plan = S.plan
+    if plan and S.sig ~= S.planSig then
+        S.sig = S.planSig
+        LOG('drawn cells=' .. tostring(table.getn(S.placed or {}))
+            .. ' of ' .. tostring(table.getn(S.filtered or {}))
+            .. ' cols=' .. tostring(plan.columns)
+            .. ' rows=' .. tostring(plan.rows)
+            .. ' page=' .. tostring(S.page) .. '/' .. tostring(plan.pageCount)
+            .. ' empty=' .. tostring(plan.empty) .. ' failures=' .. tostring(S.failures))
     end
 end
 
