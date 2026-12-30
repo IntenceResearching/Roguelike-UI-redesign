@@ -1,6 +1,6 @@
 name = "Roguelike UI Redesign"
-uid = "roguelike_ui_redesign_5"
-version = 5
+uid = "roguelike_ui_redesign_6"
+version = 6
 author = "MacJoystick"
 copyright = "MIT License. Copyright (c) 2026 MacJoystick (https://github.com/IntenceResearching). Hooked FAF/Gas Powered Games files retain their original copyrights."
 url = "https://github.com/IntenceResearching/Roguelike-UI-redesign"

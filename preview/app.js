@@ -100,6 +100,7 @@
     tabHidden: false,
     originalPanel: 'hide',
     attach: true,
+    slotX: null,
     ownCards: false,
     offerTaken: false,
     lastInteraction: 0,
@@ -343,11 +344,14 @@
 
   // Where Roguelike Mode puts its own stat panel: a 252x700 column against the
   // right edge, under the game's top bar (the mod's own metrics).
+  // The mod's own default placement: AtLeftTopIn(root, 18, 132), 252x430
+  // (stat_panel.lua). The mock lets you drag it to the right side, the way the
+  // mod's own dragger does, and the sheet follows.
   function modSlot(gameW, gameH, k) {
     const slotW = Math.min(252 * k, gameW * 0.5);
-    const slotH = Math.min(700 * k, gameH - 120 * k);
-    const top = Math.max(60 * k, 132 * k);
-    const left = gameW - slotW - 8 * k;
+    const slotH = Math.min(430 * k, gameH - 150 * k);
+    const top = 132 * k;
+    const left = state.slotX !== null ? state.slotX * k : 18 * k;
     return { left, top, right: left + slotW, bottom: top + slotH };
   }
 
@@ -823,6 +827,14 @@
   document.getElementById('showZeros').addEventListener('change', (event) => {
     state.showZeros = event.target.checked;
     state.page = 0;
+    render();
+  });
+
+  document.getElementById('modslotpos').addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    [...event.currentTarget.querySelectorAll('button')].forEach((b) => b.classList.toggle('on', b === button));
+    state.slotX = button.dataset.v === 'right' ? (state.width - 252 - 18) : null;
     render();
   });
 

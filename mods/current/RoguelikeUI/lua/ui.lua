@@ -285,9 +285,20 @@ local function PanelGeometry()
     local rect = S.bridgeRect
     if S.config.attach ~= false and rect then
         local frame = GetFrame(0)
-        local useRight = (rect.left + rect.right) > (frame.Left() + frame.Right())
-        if useRight then x = rect.right - width else x = rect.left end
-        y = rect.top
+        local left, top, right
+        if rect.design then
+            -- Pre-scale units: the same numbers the mod feeds AtLeftTopIn.
+            left = sc(rect.left)
+            top = sc(rect.top)
+            right = left + sc(rect.width)
+        else
+            left = rect.left
+            top = rect.top
+            right = rect.left + (rect.width or 0)
+        end
+        local useRight = (left + right) > (frame.Left() + frame.Right())
+        if useRight then x = right - width else x = left end
+        y = top
     elseif S.config.x and S.config.y then
         x, y = sc(S.config.x), sc(S.config.y)
     else
@@ -1201,8 +1212,10 @@ function RoguiTick()
             if rect and not S.slotLogged then
                 S.slotLogged = true
                 LOG('slot ' .. tostring(math.floor(rect.left)) .. ','
-                    .. tostring(math.floor(rect.top)) .. ' ' .. tostring(math.floor(rect.right - rect.left))
-                    .. 'x' .. tostring(math.floor(rect.bottom - rect.top)))
+                    .. tostring(math.floor(rect.top)) .. ' '
+                    .. tostring(math.floor(rect.width or 0)) .. 'x'
+                    .. tostring(math.floor(rect.height or 0))
+                    .. (rect.design and ' (design units)' or ''))
             end
             RoguiRender()
         end

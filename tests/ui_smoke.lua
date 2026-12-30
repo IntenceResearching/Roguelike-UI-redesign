@@ -425,6 +425,22 @@ _G.__active_mods = {
     { uid = 'roguelikemode', location = '/mods/roguelikemodev32/' },
 }
 
+-- Slot: without a placement record the mod's own defaults are used, and they are
+-- pre-scale units; with a record the numbers are the raw pixels the mod saved.
+Prefs.SetToCurrentProfile('RoguelikeStatPanel', nil)
+local defaultRect = bridge.PanelRect()
+eq(defaultRect.design, true, 'no placement record -> pre-scale defaults')
+eq(defaultRect.left, 18, 'the mod default x')
+eq(defaultRect.top, 132, 'the mod default y')
+eq(defaultRect.width, 252, 'the mod default width')
+
+Prefs.SetToCurrentProfile('RoguelikeStatPanel', { x = 900, y = 150, w = 252, h = 430, f = 11 })
+local savedRect = bridge.PanelRect()
+eq(savedRect.design, false, 'a saved placement is already in pixels')
+eq(savedRect.left, 900, 'saved x is used as is')
+eq(savedRect.top, 150, 'saved y is used as is')
+Prefs.SetToCurrentProfile('RoguelikeStatPanel', nil)
+
 -- layout: auto preset follows the monitor
 local planWide = layout.RoguiPlan({
     widthUnits = 1920, heightUnits = 1080, preset = 'auto',
@@ -528,7 +544,7 @@ eq(payload.picks, 2, 'pushed picks survive normalisation')
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_5', version = 5 }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_6', version = 6 }
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')
@@ -727,7 +743,7 @@ eq(ui.RoguiState().settingsOpen, false, 'the close cross shuts the plate')
 -- same outer edge - and follows it when the mod moves its panel. This is what
 -- makes it the mod's UI instead of a second window floating somewhere.
 provider.RoguiPanelRect = function()
-    return { left = 900, top = 140, right = 1250, bottom = 700 }
+    return { design = false, left = 900, top = 140, width = 350, height = 560 }
 end
 ui.RoguiTick()
 eq(panelGroup.Top(), 140, 'the sheet sits on the mod panel\'s top edge')
@@ -735,7 +751,7 @@ eq(panelGroup.Right(), 1250, 'and on the same outer edge (the panel is right of 
 local attachedLeft = panelGroup.Left()
 
 provider.RoguiPanelRect = function()
-    return { left = 60, top = 96, right = 300, bottom = 700 }
+    return { design = false, left = 60, top = 96, width = 240, height = 604 }
 end
 ui.RoguiTick()
 eq(panelGroup.Left(), 60, 'a panel on the left half anchors the sheet by its left edge')
@@ -744,7 +760,7 @@ eq(panelGroup.Top(), 96, 'and follows the top edge again')
 -- A drag is the player overriding the slot: attachment switches itself off.
 ui.RoguiSettings().attach = false
 provider.RoguiPanelRect = function()
-    return { left = 900, top = 140, right = 1250, bottom = 700 }
+    return { design = false, left = 900, top = 140, width = 350, height = 560 }
 end
 ui.RoguiTick()
 ok(panelGroup.Left() ~= 60, 'with attachment off the sheet leaves the slot for its own dock')

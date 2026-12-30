@@ -502,10 +502,58 @@ local function takeSlot()
     end
 end
 
---- Where the mod's own panel sits on screen, in pixels: {left, top, right,
---- bottom} or false. The sheet anchors itself to this rectangle.
+--- The slot of the mod's panel, taken from the mod's own placement record.
+---
+--- The mod saves {x, y, w, h, f} in the profile under 'RoguelikeStatPanel'
+--- (stat_panel.lua: SavePlacement). That is the only way to know where its panel
+--- sits without building it: MAUI gives no reliable way to walk the tree, so
+--- hiding a panel we built ourselves is a guess - and that guess failing is
+--- exactly how the player ended up with two panels on screen.
+---
+--- Saved values are raw pixels. With no record the mod would use its defaults,
+--- which are pre-scale units: AtLeftTopIn(root, 18, 132), 252x430.
+local PREF_FIELD = 'RoguelikeStatPanel'
+local DEFAULT_SLOT = { x = 18, y = 132, w = 252, h = 430 }
+
+local function defaultSlot()
+    return { design = true, left = DEFAULT_SLOT.x, top = DEFAULT_SLOT.y,
+        width = DEFAULT_SLOT.w, height = DEFAULT_SLOT.h }
+end
+
+local function slotFromPrefs()
+    local prefs = rawget(_G, 'Prefs')
+    if type(prefs) ~= 'table' or type(prefs.GetFromCurrentProfile) ~= 'function' then
+        return defaultSlot()
+    end
+    local ok, saved = pcall(function() return prefs.GetFromCurrentProfile(PREF_FIELD) end)
+    if not ok or type(saved) ~= 'table' then return defaultSlot() end
+    local x, y, w, h = saved.x, saved.y, saved.w, saved.h
+    if type(x) ~= 'number' or type(y) ~= 'number' then return defaultSlot() end
+    if type(w) ~= 'number' or w < 200 then w = DEFAULT_SLOT.w end
+    if type(h) ~= 'number' or h < 60 then h = DEFAULT_SLOT.h end
+    return { design = false, left = x, top = y, width = w, height = h }
+end
+
+--- Where the mod's panel sits: the live rectangle if we ever saw it, otherwise
+--- the slot its own placement record describes. `design = true` means the
+--- numbers are pre-scale units and the UI has to scale them.
 function PanelRect()
-    return state.rect or false
+    if state.rect then
+        return { design = false, left = state.rect.left, top = state.rect.top,
+            width = state.rect.right - state.rect.left,
+            height = state.rect.bottom - state.rect.top }
+    end
+    -- Re-read every time: the player can drag the mod's panel, and its record
+    -- is a plain table lookup, not a cost.
+    local slot = slotFromPrefs()
+    if slot and not state.slotLogged then
+        state.slotLogged = true
+        log('mod panel slot from its placement record: '
+            .. tostring(slot.left) .. ',' .. tostring(slot.top)
+            .. ' ' .. tostring(slot.width) .. 'x' .. tostring(slot.height)
+            .. (slot.design and ' (defaults)' or ' (saved)'))
+    end
+    return slot
 end
 
 --- Replace the mod's panel builders with capture-only stubs. Nothing is written
@@ -535,23 +583,23 @@ function Install(catalog)
         statOriginal.onStats = stat.OnStats
         stat.OnStats = function(stats)
             if type(stats) == 'table' then state.stats = stats end
-            if statOriginal.onStats then pcall(statOriginal.onStats, stats) end
-            takeSlot()
+            -- The mod's own panel is only built when the player asked for it.
+            -- Otherwise it is never created, so there is nothing to hide - and
+            -- nothing that can fail to hide, leaving two panels on screen.
+            if state.wantsOriginal and statOriginal.onStats then pcall(statOriginal.onStats, stats) end
         end
     end
     if type(stat.OnTick) == 'function' then
         statOriginal.onTick = stat.OnTick
         stat.OnTick = function(tick)
             if type(tick) == 'table' then state.tick = tick end
-            if statOriginal.onTick then pcall(statOriginal.onTick, tick) end
-            takeSlot()
+            if state.wantsOriginal and statOriginal.onTick then pcall(statOriginal.onTick, tick) end
         end
     end
     if type(stat.Init) == 'function' then
         statOriginal.init = stat.Init
         stat.Init = function()
-            if statOriginal.init then pcall(statOriginal.init) end
-            takeSlot()
+            if state.wantsOriginal and statOriginal.init then pcall(statOriginal.init) end
         end
     end
 
