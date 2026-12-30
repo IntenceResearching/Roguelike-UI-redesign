@@ -278,6 +278,21 @@ local GLOBAL_STUBS = {
 local RLX_ROOT = '/mods/roguelikemode/'
 Mock.rlxMounted = true
 local rlxModules = {}
+--- How many times the mod's own builders ran. The takeover must make this stop:
+--- a panel the mod built is a panel on screen, and MAUI cannot take it back.
+local rlxBuilt = 0
+local function rlxModule(path)
+    if not rlxModules[path] then
+        rlxModules[path] = {
+            Init = function() rlxBuilt = rlxBuilt + 1 end,
+            OnStats = function() rlxBuilt = rlxBuilt + 10 end,
+            OnTick = function() rlxBuilt = rlxBuilt + 100 end,
+            OnOffers = function() end,
+            SetPickSeconds = function(seconds) Mock.pickSecs = seconds end,
+        }
+    end
+    return rlxModules[path]
+end
 
 local function loadModule(path)
     if modules[path] then return modules[path] end
@@ -285,8 +300,7 @@ local function loadModule(path)
         if not Mock.rlxMounted then
             error('mock: roguelike mode is not mounted (' .. tostring(path) .. ')')
         end
-        if not rlxModules[path] then rlxModules[path] = {} end
-        return rlxModules[path]
+        return rlxModule(path)
     end
     if string.sub(path, 1, #MOD) ~= MOD then
         error('mock has no module for ' .. tostring(path))
@@ -612,7 +626,7 @@ end
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_11', version = 11 }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_12', version = 12 }
 -- Without Roguelike Mode there is nothing to draw and nothing is invented.
 Mock.rlxMounted = false
 ui.Create(metadata)
@@ -838,6 +852,23 @@ local settingsOk = pcall(function()
     ui.RoguiRender()
 end)
 ok(settingsOk, 'render is idempotent')
+
+-- The original panel must NOT come back: the takeover owns the mod's builders.
+local stat = import(RLX_ROOT .. 'modules/ui/stat_panel.lua')
+
+-- The countdown that the mod's own card window draws comes from its OnTick; the
+-- takeover still has to forward that one field while it owns the stat panel.
+stat.OnTick({ pickSecs = 25 })
+eq(Mock.pickSecs, 25, 'the card countdown reaches the mod own window')
+local builtBefore = rlxBuilt
+stat.Init()
+eq(rlxBuilt, builtBefore, 'the mod cannot build its own panel while we own it')
+stat.OnStats({})
+eq(rlxBuilt, builtBefore, 'nor paint it from a beat')
+-- The gear row "Mod panel: shown" calls exactly this.
+provider.RoguiSetOriginal(true, 0)
+ok(rlxBuilt > builtBefore, 'handing the panel back lets the mod build it (gear option)')
+provider.RoguiSetOriginal(false, 0)
 
 ui.RoguiDestroy()
 eq(ui.RoguiState().ready, false, 'destroy clears the panel')

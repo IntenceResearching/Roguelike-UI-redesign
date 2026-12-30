@@ -601,7 +601,17 @@ function Install(catalog)
     if type(stat.OnTick) == 'function' then
         statOriginal.onTick = stat.OnTick
         stat.OnTick = function(tick)
-            if type(tick) == 'table' then state.tick = tick end
+            if type(tick) == 'table' then
+                state.tick = tick
+                -- The mod's own card window draws the pick countdown from this
+                -- one field, and those cards are still the mod's while
+                -- ownCards is off. Without the forward the timer on them freezes,
+                -- because the original OnTick only runs when the panel is shown.
+                local offer = hisModule('modules/ui/offer_panel.lua')
+                if offer and type(offer.SetPickSeconds) == 'function' and tick.pickSecs ~= nil then
+                    pcall(offer.SetPickSeconds, tick.pickSecs)
+                end
+            end
             if state.wantsOriginal and statOriginal.onTick then pcall(statOriginal.onTick, tick) end
         end
     end

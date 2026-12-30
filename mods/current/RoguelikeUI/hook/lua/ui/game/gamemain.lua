@@ -31,6 +31,30 @@ do
         return module
     end
 
+    -- Take the mod's panel builders over *before* anything calls them.
+    --
+    -- Roguelike Mode builds its own stat panel from its own CreateUI hook, and
+    -- hook order decides whose wrapper runs first: if the mod's wrapper ends up
+    -- outside ours, its Init() has already built the panel by the time Create()
+    -- runs here - and a panel that exists cannot be taken back, because MAUI has
+    -- no way to enumerate a frame's children. Installing the takeover while the
+    -- hooks are still loading is deterministic: stat_panel.Init is our stub
+    -- before the first CreateUI call of the game, so there is nothing to hide.
+    local earlyInstalled = false
+    pcall(function()
+        local path = location()
+        if not path then return end
+        local bridge = import(path .. '/lua/bridge.lua')
+        local catalog = import(path .. '/lua/catalog.lua')
+        bridge.Install(catalog)
+        earlyInstalled = true
+    end)
+    if not earlyInstalled then
+        -- Not fatal: Create() installs the takeover again a moment later, it
+        -- only means the mod may get to build its panel first.
+        WARN('[ROGUI] early takeover skipped; the mod panel may appear until Create')
+    end
+
     local previousCreateUI = CreateUI
     function CreateUI(isReplay)
         previousCreateUI(isReplay)
