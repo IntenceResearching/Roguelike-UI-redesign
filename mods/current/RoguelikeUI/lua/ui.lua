@@ -117,6 +117,17 @@ end
 
 -- ---------------------------------------------------------------- controls
 
+--- Clicks in FAF arrive as 'ButtonPress' - the mod's own panels check exactly
+--- that (stat_panel.lua:393 and elsewhere). Waiting for 'ButtonRelease' with
+--- Modifiers.Left is why every button in the first in-game builds was dead: by
+--- the time the button is released, Left is no longer held.
+local function OnLeftPress(event)
+    if event.Type ~= 'ButtonPress' then return false end
+    local modifiers = event.Modifiers
+    if modifiers ~= nil and modifiers.Left ~= true then return false end
+    return true
+end
+
 local function Text(parent, value, size)
     local control = S.UI.CreateText(parent, value, size or M('valueSize'), S.UI.bodyFont)
     control:DisableHitTest()
@@ -659,17 +670,6 @@ local function CycleConfig(key, values)
     S.config[key] = values[1]
     Save()
     RoguiRender()
-end
-
---- Clicks in FAF arrive as 'ButtonPress' - the mod's own panels check exactly
---- that (stat_panel.lua:393 and elsewhere). Waiting for 'ButtonRelease' with
---- Modifiers.Left is why every button in the first in-game builds was dead: by
---- the time the button is released, Left is no longer held.
-local function OnLeftPress(event)
-    if event.Type ~= 'ButtonPress' then return false end
-    local modifiers = event.Modifiers
-    if modifiers ~= nil and modifiers.Left ~= true then return false end
-    return true
 end
 
 local function BuildHeader()
@@ -1502,7 +1502,12 @@ local function RenderHeader()
     else
         S.picks:SetText('')
     end
-    local hidden = plan and plan.hidden or 0
+    -- `plan` here used to be an undeclared global. FAF is built with
+    -- strict globals, so that one line raised "access to nonexistent global
+    -- variable plan" and killed the whole render: header on screen, body empty
+    -- (game_238023_28346884.log:2499). Read it from the state instead.
+    local plan = S.plan
+    local hidden = (plan and plan.hidden) or 0
     if hidden > 0 and S.more then
         S.more:SetText('+' .. tostring(hidden))
     elseif S.more then
@@ -1584,15 +1589,15 @@ function RoguiRender()
     Step('cards', function()
         if OverlayAllowed() then ShowOffer(S.payload) else RenderCards(false, false) end
     end)
-    local plan = S.plan
-    if plan and S.sig ~= S.planSig then
+    local drawn = S.plan
+    if drawn and S.sig ~= S.planSig then
         S.sig = S.planSig
         LOG('drawn cells=' .. tostring(table.getn(S.placed or {}))
             .. ' of ' .. tostring(table.getn(S.filtered or {}))
-            .. ' cols=' .. tostring(plan.columns)
-            .. ' rows=' .. tostring(plan.rows)
-            .. ' page=' .. tostring(S.page) .. '/' .. tostring(plan.pageCount)
-            .. ' empty=' .. tostring(plan.empty) .. ' failures=' .. tostring(S.failures))
+            .. ' cols=' .. tostring(drawn.columns)
+            .. ' rows=' .. tostring(drawn.rows)
+            .. ' page=' .. tostring(S.page) .. '/' .. tostring(drawn.pageCount)
+            .. ' hidden=' .. tostring(drawn.hidden) .. ' failures=' .. tostring(S.failures))
     end
 end
 

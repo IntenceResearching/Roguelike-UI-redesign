@@ -571,7 +571,7 @@ eq(payload.picks, 2, 'pushed picks survive normalisation')
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_8', version = 8 }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_9', version = 9 }
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')
@@ -804,6 +804,17 @@ ui.RoguiDestroy()
 eq(ui.RoguiState().ready, false, 'destroy clears the panel')
 
 -- ------------------------------------------------------------ report
+
+-- A render step that failed is a broken sheet, whatever the other checks say:
+-- the panel keeps whatever it drew before the failure, so "header + empty body"
+-- used to look like normal operation.
+for _, message in ipairs(Mock.errors) do
+    local text = tostring(message)
+    if string.find(text, 'render step') or string.find(text, 'render failed') then
+        failures = failures + 1
+        print('FAIL  a render step failed: ' .. text)
+    end
+end
 
 if table.getn(Mock.errors) > 0 then
     local _, message

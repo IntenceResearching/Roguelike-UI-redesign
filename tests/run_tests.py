@@ -27,6 +27,12 @@ def run_guard() -> bool:
     return result.returncode == 0
 
 
+def run_scope_lint() -> bool:
+    print('== scope lint (a local used outside its block would read an undeclared global)')
+    result = subprocess.run([sys.executable, str(ROOT / 'tools/scope_lint.py')], cwd=ROOT)
+    return result.returncode == 0
+
+
 def run_smoke() -> bool:
     print('== mock MAUI smoke test')
     try:
@@ -48,7 +54,7 @@ def run_smoke() -> bool:
 
 
 def main() -> int:
-    results = [run_guard(), run_smoke()]
+    results = [run_guard(), run_scope_lint(), run_smoke()]
     print()
     print('ALL PASS' if all(results) else 'FAILURES ABOVE')
     return 0 if all(results) else 1
