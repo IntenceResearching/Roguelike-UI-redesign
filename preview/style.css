@@ -1,10 +1,11 @@
 :root {
   --bg: #0a0e14;
   --bg-2: #111823;
-  --panel: rgba(18, 26, 36, 0.96);
+  --panel: rgba(17, 25, 34, 0.77);
   --edge: #2d3f52;
   --header: #1b2634;
   --cell: #1a2431;
+  --cell-none: transparent;
   --cell-hover: #27394b;
   --accent: #57c7d9;
   --text: #e3edf4;
@@ -256,15 +257,16 @@ body {
 
 .cell {
   position: absolute;
-  background: var(--cell);
+  /* no box of its own: the 2 px category bar, the icon and the number only */
+  background: var(--cell-none);
   display: grid;
   place-items: center;
   cursor: default;
   overflow: hidden;
 }
 .cell .accent { position: absolute; left: 0; right: 0; top: 0; height: 2px; }
-.cell img { width: 22px; height: 22px; margin-top: 1px; }
-.cell .value { position: absolute; bottom: 3px; font-size: 11px; letter-spacing: 0.02em; }
+.cell img { width: 17px; height: 17px; margin-top: 1px; }
+.cell .value { position: absolute; bottom: 2px; font-size: 10px; letter-spacing: 0.02em; }
 .cell.empty { opacity: 0.0; }
 .cell:hover { background: var(--cell-hover); }
 

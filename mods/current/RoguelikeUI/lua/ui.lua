@@ -596,7 +596,7 @@ local function BuildCells()
                 return true
             elseif event.Type == 'MouseExit' then
                 S.hovering = false
-                cell.bg:SetSolidColor(color('cell'))
+                cell.bg:SetSolidColor(color('cellNone'))
                 S.Tooltip.DestroyMouseoverDisplay()
                 return true
             end
@@ -1336,8 +1336,24 @@ local function RenderHeader()
         S.picks:SetText('')
     end
     if S.source == 'demo' then
-        S.badge:SetText('DEMO FEED')
-        S.badge:SetColor(color('demoBadge'))
+        -- 'DEMO FEED' on its own does not say why there is no data. Ask the
+        -- bridge: no mod -> the sim mod is not in this lobby; waiting -> it is,
+        -- but the game has not published a beat yet.
+        local link = ''
+        if S.provider.RoguiLinkStatus then
+            local ok, text = pcall(S.provider.RoguiLinkStatus)
+            if ok and type(text) == 'string' then link = text end
+        end
+        if string.find(link, 'no mod') then
+            S.badge:SetText('NO LINK')
+            S.badge:SetColor(color('bad'))
+        elseif string.find(link, 'waiting') then
+            S.badge:SetText('WAITING')
+            S.badge:SetColor(color('demoBadge'))
+        else
+            S.badge:SetText('DEMO FEED')
+            S.badge:SetColor(color('demoBadge'))
+        end
     elseif payload and type(payload.className) == 'string' and payload.className ~= '' then
         -- The mod's class system: which class this army picked, if any.
         S.badge:SetText('CLASS ' .. string.upper(payload.className))

@@ -10,10 +10,13 @@
 
   const CAT = window.ROGUI_CATALOG;
   const M = {
-    cellW: 40, cellH: 44, gapX: 4, gapY: 4,
-    padding: 8, headerH: 22, railH: 15, iconTop: 4, valueTop: 25,
+    // A strip, not a slab: 36x38 cells, 17 px icon, twelve across = 488 units
+    // (a quarter of 1920), one row = 70 units tall.
+    cellW: 36, cellH: 38, gapX: 4, gapY: 3,
+    padding: 6, headerH: 20, railH: 14, iconTop: 3, valueTop: 21,
+    iconSize: 17, valueSize: 10,
     // hard bound: the sheet is a strip, not a wall (see RoguiPlan)
-    maxColumns: 12, hintH: 26,
+    maxColumns: 12, hintH: 22,
     cardW: 168, cardH: 236, cardGap: 6, cardLines: 6,
   };
 
@@ -227,6 +230,7 @@
         preset, designWidth, columns: 0, rows: 0, capacity: 0, pageCount: 1,
         width: 220, height: M.padding * 2 + M.headerH + M.hintH,
         cells, showRail: false, railOffset: 0, empty: true,
+        designHeight,
       };
     }
 
@@ -242,7 +246,7 @@
       pageCount = cells.length > capacity ? Math.ceil(cells.length / capacity) : 1;
       height = M.padding * 2 + M.headerH + railOffset + rows * M.cellH + (rows - 1) * M.gapY;
     }
-    return { preset, designWidth, columns, rows, capacity, pageCount, width, height, cells, showRail, railOffset };
+    return { preset, designWidth, designHeight, columns, rows, capacity, pageCount, width, height, cells, showRail, railOffset };
   }
 
   // Only the stats that were actually taken are drawn ("changed only"), and the
@@ -604,6 +608,10 @@
     st('stPreset', extra.plan.preset);
     st('stGrid', extra.plan.columns + ' × ' + extra.plan.rows);
     st('stCells', extra.plan.cells.length + ' / ' + extra.plan.pageCount);
+    // Design units, not the mock's stage pixels: this is what the game gets.
+    st('stSize', extra.plan.width + ' × ' + extra.plan.height + ' ед.');
+    st('stShare', Math.round((extra.plan.width / extra.plan.designWidth) * 100) + ' % × '
+      + Math.round((extra.plan.height / (extra.plan.designHeight || 1080)) * 100) + ' %');
     st('stVisible', panelVisible ? (state.collapsed ? 'свёрнута' : 'показана') : (state.scenario === 'cutscene' ? 'скрыта катсценой' : 'скрыта'));
     st('stCards', !state.offer ? 'нет предложения' : state.offerTaken ? 'выбрана' : state.scenario === 'cutscene' ? 'в очереди' : 'показаны');
     st('stSource', 'demo');

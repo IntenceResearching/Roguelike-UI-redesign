@@ -27,7 +27,13 @@
 -- Engine rules: strict globals through rawget, no sim API in the UI except
 -- SimCallback, Lua 5.0 only (no '#', no '%', no goto, no string.match).
 
-local RLX_ROOT = '/mods/roguelikemode/'
+-- Where Roguelike Mode is mounted. The mod's own files import themselves from
+-- /mods/roguelikemode/, so that path has to exist - but if the player's folder
+-- has another name, FAF still knows the real mount point in __active_mods.
+-- Guessing one path is how the first in-game build ended up on the demo feed.
+local RLX_FALLBACK = '/mods/roguelikemode/'
+local RLX_UID_PATTERN = '^roguelike%-mode'
+local rlxRoot = false
 
 local state = {
     catalog = false,
@@ -87,9 +93,41 @@ local function isReplay()
     return false
 end
 
+--- Mount points to try, best first: the real location from __active_mods, then
+--- the path the mod uses for itself.
+local function candidateRoots()
+    local roots = {}
+    if rlxRoot then table.insert(roots, rlxRoot) end
+    local mods = rawget(_G, '__active_mods')
+    if type(mods) == 'table' then
+        local _, mod
+        for _, mod in pairs(mods) do
+            if type(mod) == 'table' and type(mod.uid) == 'string'
+                and (string.find(mod.uid, RLX_UID_PATTERN) or string.find(mod.uid, 'roguelikemode'))
+                and type(mod.location) == 'string' and mod.location ~= '' then
+                table.insert(roots, mod.location)
+            end
+        end
+    end
+    table.insert(roots, RLX_FALLBACK)
+    return roots
+end
+
+--- Import a module of the original mod, trying every mount point once.
 local function hisModule(name)
-    local ok, module = pcall(import, RLX_ROOT .. name)
-    if ok and type(module) == 'table' then return module end
+    local roots = candidateRoots()
+    local i
+    for i = 1, table.getn(roots) do
+        local root = roots[i]
+        local ok, module = pcall(import, root .. name)
+        if ok and type(module) == 'table' then
+            if rlxRoot ~= root then
+                rlxRoot = root
+                log('roguelike mode is mounted at ' .. root)
+            end
+            return module
+        end
+    end
     return false
 end
 
@@ -444,7 +482,12 @@ function Install(catalog)
     if not modules.stat then
         if not state.failureLogged then
             state.failureLogged = true
-            log('roguelikemode not found: running on the demo feed')
+            local roots = candidateRoots()
+            local list = {}
+            local i
+            for i = 1, table.getn(roots) do list[i] = roots[i] end
+            log('roguelikemode not found: running on the demo feed. Tried: '
+                .. table.concat(list, ', '))
         end
         return false
     end
@@ -546,7 +589,8 @@ end
 
 --- Diagnostic line for the settings menu.
 function Status()
-    if not state.installed then return 'not connected' end
-    if state.stats then return 'connected' end
-    return 'waiting for data'
+    local where = rlxRoot or RLX_FALLBACK
+    if not state.installed then return 'no mod (' .. where .. ')' end
+    if state.stats then return 'linked ' .. where end
+    return 'waiting (' .. where .. ')'
 end

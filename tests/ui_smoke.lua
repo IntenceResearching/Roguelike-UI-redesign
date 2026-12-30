@@ -415,6 +415,16 @@ ok(afterSig ~= rlxSig, 'answering changes the signature')
 _G.SessionIsReplay = function() return true end
 eq(bridge.Pick(1), false, 'a replay cannot pick')
 
+-- Link diagnostics: the first in-game build sat on the demo feed without
+-- saying why. Status must name the mount point, and a bridge with no mod has
+-- to read as 'no mod', which the header turns into a NO LINK badge.
+local linkStatus = bridge.Status()
+ok(string.find(linkStatus, '/mods/') ~= nil, 'link status names the mount point it tried')
+eq(string.find(linkStatus, 'no mod') ~= nil, true, 'with no mod the link reads as no mod')
+_G.__active_mods = {
+    { uid = 'roguelikemode', location = '/mods/roguelikemodev32/' },
+}
+
 -- layout: auto preset follows the monitor
 local planWide = layout.RoguiPlan({
     widthUnits = 1920, heightUnits = 1080, preset = 'auto',
@@ -518,7 +528,7 @@ eq(payload.picks, 2, 'pushed picks survive normalisation')
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_1', version = 1 }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_3', version = 3 }
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')

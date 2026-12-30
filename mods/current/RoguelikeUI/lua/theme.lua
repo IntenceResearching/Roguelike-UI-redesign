@@ -4,12 +4,16 @@
 -- Engine rules: Lua 5.0 only (no '#', no '%', no goto, no string.match).
 
 local colors = {
-    panel        = 'f2121a24',
-    panelEdge    = 'ff2d3f52',
-    header       = 'f21b2634',
+    -- A plate, not a slab: the fill is a scrim over the map rather than a solid
+    -- box, and cells carry no background of their own (see cellNone) - only the
+    -- 2 px category bar, the icon and the number.
+    panel        = 'c4111922',
+    panelEdge    = 'ff243544',
+    header       = 'a81b2634',
     headerText   = 'ffdbe7ef',
     rail         = 'ff223142',
     cell         = 'ff1a2431',
+    cellNone     = '00000000',
     cellAlt      = 'ff1d2937',
     cellHover    = 'ff27394b',
     cellEmpty    = '80131b24',
@@ -58,26 +62,26 @@ local categoryAccent = {
 
 -- Design units. A cell is icon + value under it, as requested.
 local metrics = {
-    -- Smaller cells than the first draft: on a 1366x768 screen the sheet has to
-    -- read as a strip, not as a slab. 40x44 with a 19 px icon is still one
-    -- comfortably clickable target per stat.
-    cellW        = 40,
-    cellH        = 44,
+    -- A strip, not a slab. 36x38 with a 17 px icon still leaves a comfortable
+    -- click target per stat (the game's own buttons are around 30 units) while
+    -- twelve cells fit in 488 units - a quarter of a 1920 screen.
+    cellW        = 36,
+    cellH        = 38,
     gapX         = 4,
-    gapY         = 4,
-    groupGap     = 9,
-    padding      = 8,
-    headerH      = 22,
-    railH        = 15,
-    hintH        = 26,
-    iconSize     = 19,
-    iconTop      = 4,
-    valueTop     = 25,
-    valueSize    = 11,
+    gapY         = 3,
+    groupGap     = 7,
+    padding      = 6,
+    headerH      = 20,
+    railH        = 14,
+    hintH        = 22,
+    iconSize     = 17,
+    iconTop      = 3,
+    valueTop     = 21,
+    valueSize    = 10,
     -- Hard bound on how wide the sheet may get, whatever the monitor: twelve
-    -- cells is 540 design units, about 40 percent of a 1366-wide screen.
+    -- cells is 488 design units, a quarter of a 1920-wide screen.
     maxColumns   = 12,
-    titleSize    = 13,
+    titleSize    = 12,
     smallSize    = 10,
     minWidth     = 220,
     maxRowsWide  = 3,

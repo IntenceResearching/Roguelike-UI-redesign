@@ -372,6 +372,19 @@ function RoguiSource()
     return state.source
 end
 
+--- What the bridge says about the link to Roguelike Mode: '' when the bridge
+--- module is not loaded, 'no mod (<root>)' / 'waiting (<root>)' / 'linked <root>'
+--- otherwise. The header turns the first two into a NO LINK / WAITING badge,
+--- because 'DEMO FEED' alone does not tell the player what to fix.
+function RoguiLinkStatus()
+    local bridge = state.modules and state.modules.bridge
+    if bridge and type(bridge.Status) == 'function' then
+        local ok, text = pcall(bridge.Status)
+        if ok and type(text) == 'string' then return text end
+    end
+    return ''
+end
+
 --- Diagnostic line for the log and the settings menu.
 function RoguiProviderNote()
     if state.note == '' then return 'no source' end
@@ -382,3 +395,4 @@ end
 RoguelikeUI = rawget(_G, 'RoguelikeUI') or {}
 RoguelikeUI.Push = RoguiPush
 RoguelikeUI.Source = RoguiSource
+RoguelikeUI.Link = RoguiLinkStatus
