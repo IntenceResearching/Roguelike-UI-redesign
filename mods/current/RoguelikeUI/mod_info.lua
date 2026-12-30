@@ -1,6 +1,6 @@
 name = "Roguelike UI Redesign"
-uid = "roguelike_ui_redesign_10"
-version = 10
+uid = "roguelike_ui_redesign_11"
+version = 11
 author = "MacJoystick"
 copyright = "MIT License. Copyright (c) 2026 MacJoystick (https://github.com/IntenceResearching). Hooked FAF/Gas Powered Games files retain their original copyrights."
 url = "https://github.com/IntenceResearching/Roguelike-UI-redesign"
@@ -13,7 +13,7 @@ description = "Draws the Roguelike Mode stats as a horizontal sheet: one icon pe
     .. "Hides with the stock game UI and during a cutscene; card offers wait until the cutscene ends. A small arrow tab on the screen edge tucks the whole panel away and brings it back.\n"
     .. "Replaces Roguelike Mode's own stat panel and card window (its modules are taken over in memory, no file of it is edited); the gear menu can hand the original panel back, where AutoPick and Reset Picks live.\n"
     .. "Data: read from Roguelike Mode's own Sync.RLX, so the numbers match its panel; picks and rerolls go back through its own RLX_Pick / RLX_Reroll callbacks.\n"
-    .. "License: MIT, see LICENSE. Compatibility: FAF 3841, single player tested first; multiplayer is not established.\n"
+    .. "License: MIT, see LICENSE. Compatibility: FAF 3841, single player; multiplayer is not established.\n"
     .. "Bug reports (logs are welcome) in discord to power526."
 selectable = true
 enabled = true

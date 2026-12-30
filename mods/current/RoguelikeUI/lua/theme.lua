@@ -45,7 +45,6 @@ local colors = {
     menuRow      = '00ffffff',
     menuRowHover = '1affffff',
     separator    = '1affffff',
-    demoBadge    = 'ffffc95c',
 }
 
 -- Rarity is the same scale the roguelike mod uses for its offers.

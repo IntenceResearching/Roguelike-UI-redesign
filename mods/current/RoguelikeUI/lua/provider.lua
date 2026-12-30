@@ -1,34 +1,22 @@
--- Data provider: chooses what feeds the panel.
+-- Data provider: the one and only source of the numbers on the sheet.
 --
---   1. The bridge (lua/bridge.lua) reads Roguelike Mode's published state
---      (Sync.RLX) on every synced beat. That is the real source.
---   2. If the bridge has nothing for a few seconds - the mod is not installed,
---      or the game has not started - the panel falls back to discovery of a few
---      global names and finally to a badged demo feed, so the layout is still
---      reviewable instead of being an empty rectangle.
+-- There is exactly one path here: the bridge (lua/bridge.lua) reads what
+-- Roguelike Mode publishes in Sync.RLX on every synced beat, and the panel
+-- draws that. Nothing is invented, nothing is guessed from globals, nothing can
+-- be pushed in from the outside - if the mod is not there, the panel is not
+-- there either (ui.lua checks that before it builds anything).
 --
 -- Engine rules: strict globals through rawget, Lua 5.0 only.
 
 local state = {
     modules = false,
     bridge = false,
-    override = false,
-    discovered = false,
-    demo = false,
     source = 'none',
     payload = false,
     signature = false,
     lastSync = -1000,
-    lastDiscovery = -1000,
     now = 0,
     note = '',
-    discoveryName = '',
-}
-
-local candidateGlobals = {
-    'ROGUELIKE_UI_DATA',
-    'RoguelikeModeData',
-    'RoguelikeStats',
 }
 
 local function isNumber(value)
@@ -95,15 +83,15 @@ local function normalizeOffer(raw)
     return out
 end
 
---- Turn an external table into the internal payload shape.
-local function adopt(raw, origin)
+--- Turn the mod's table into the payload shape the panel draws.
+local function adopt(raw)
     if type(raw) ~= 'table' then return false end
     local stats = normalizeStats(raw.stats)
     local offer = normalizeOffer(raw.offer)
     if not offer then offer = normalizeOffer(raw.cards) end
     if countKeys(stats) == 0 and not offer then return false end
     return {
-        origin = origin,
+        origin = 'rlx',
         stats = stats,
         picks = isNumber(raw.picks) and raw.picks or nil,
         picksTotal = isNumber(raw.picksTotal) and raw.picksTotal or nil,
@@ -114,68 +102,6 @@ local function adopt(raw, origin)
         classDesc = type(raw.classDesc) == 'string' and raw.classDesc or nil,
         army = isNumber(raw.army) and raw.army or nil,
     }
-end
-
---- Demo feed. Values follow the mod's own vocabulary (percent values arrive as
---- fractions here because the panel formatter works in fractions) and are
---- clearly badged in the header: DEMO FEED.
-function RoguiDemoPayload()
-    return {
-        origin = 'demo',
-        stats = {
-            land_health = 0.35, land_damage = 0.12, land_range = 0.09,
-            land_speed = 0.05, land_rof = 0.06, land_aoe = 3, land_vet = 2, land_cost = -0.06,
-            air_health = 0.18, air_damage = 0.10, air_range = 0, air_rof = 0.08,
-            air_aoe = 0, air_vet = 0, air_cost = 0.04,
-            navy_health = 0.20, navy_damage = 0.10, navy_range = 0.04, navy_speed = -0.05,
-            navy_rof = 0, navy_aoe = 2, navy_vet = 1, navy_cost = 0,
-            structures_health = 0.45, structures_damage = 0, structures_range = 0.12,
-            structures_rof = 0, structures_aoe = 2, structures_buildpower = 0.20,
-            structures_cost = -0.03,
-            shields_strength = 0.25, shields_regen = 0.10, shields_size = 0.15,
-            economy_massprod = 0.15, economy_energyprod = -0.06,
-            economy_income = 1.5, economy_masstotal = 4000,
-            regen_flat = 4, regen_pct = 0.08,
-            acu_health = 0.25, acu_damage = 0.10, acu_range = 0.05, acu_speed = 0,
-            acu_rof = 0, acu_aoe = 0, acu_buildpower = 0.15,
-            special_spawned = 12,
-            special_killline = { have = 34, need = 60 },
-        },
-        picks = 7,
-        offerSerial = 1000,
-        offerInfo = { seq = 1, rev = 0, rerolls = 1, cards = 3 },
-        offer = {
-            {
-                title = 'Reinforced Plating',
-                category = 'land',
-                rarity = 'rare',
-                lines = {
-                    { text = 'Land health +18%', tone = 'good' },
-                    { text = 'Land speed -6%', tone = 'bad' },
-                },
-            },
-            {
-                title = 'Autoloader Drill',
-                category = 'land',
-                rarity = 'uncommon',
-                lines = { { text = 'Land rate of fire +9%', tone = 'good' } },
-            },
-            {
-                title = 'Orbital Cache',
-                category = 'special',
-                rarity = 'legendary',
-                lines = {
-                    { text = 'Spawn 8 x T2 Land', tone = 'good' },
-                    { text = 'Energy production -10%', tone = 'bad' },
-                },
-            },
-        },
-    }
-end
-
---- Wire the module table in: { catalog = <catalog module>, location = <mod path> }.
-function RoguiProviderInit(modules)
-    state.modules = modules or false
 end
 
 local function bridgeModule()
@@ -191,7 +117,20 @@ local function bridgeModule()
     return false
 end
 
---- Install the takeover of the mod's own panels (called once at CreateUI).
+--- Wired once from the panel's Create.
+function RoguiProviderInit(modules)
+    state.modules = modules or state.modules
+end
+
+function RoguiProviderModules()
+    return state.modules
+end
+
+function RoguiProviderBridge()
+    return bridgeModule()
+end
+
+--- Replace the mod's own panel builders with capture-only stubs, in memory.
 function RoguiTakeover()
     local bridge = bridgeModule()
     if not bridge or type(bridge.Install) ~= 'function' then return false end
@@ -200,8 +139,8 @@ function RoguiTakeover()
     return ok
 end
 
---- Is Roguelike Mode present? The panel only exists when it is (or when the
---- developer demo feed is switched on in the profile).
+--- Is Roguelike Mode mounted and enabled? Everything the sheet draws comes from
+--- it, so this decides whether the sheet exists at all.
 function RoguiModPresent()
     local bridge = bridgeModule()
     if not bridge or type(bridge.Presence) ~= 'function' then return false end
@@ -212,26 +151,72 @@ end
 
 --- Called from the UserSync hook: read the mod's state for this beat.
 --- Returns true when the payload changed and the panel should repaint.
-function RoguiSync(sync)
-    -- Only a beat that actually carried Sync.RLX may replace what is on
-    -- screen: a companion pushing its own payload must not be undone by an
-    -- empty beat.
+function RoguiSync(sync, clock)
     if type(sync) ~= 'table' or type(sync.RLX) ~= 'table' then return false end
     local bridge = bridgeModule()
     if not bridge or type(bridge.Read) ~= 'function' then return false end
     local catalog = state.modules and state.modules.catalog
     local ok, payload, signature = pcall(bridge.Read, sync, catalog)
     if not ok or not payload then return false end
-    state.lastSync = state.now
+    -- The beat is stamped with the caller's clock: the panel's own timer runs
+    -- later in the same frame and would otherwise see a five-second-old beat.
+    state.lastSync = clock or state.now
+    state.now = state.lastSync
+    state.note = 'rlx'
     if signature == state.signature then return false end
     state.signature = signature
-    local adopted = adopt(payload, 'rlx')
+    local adopted = adopt(payload)
     if not adopted then return false end
-    state.override = adopted
-    state.note = 'bridge'
+    state.payload = adopted
+    state.source = 'rlx'
     return true
 end
 
+--- Age the provider clock and drop a payload that stopped arriving: the mod was
+--- turned off or the game ended, and stale numbers are worse than none.
+function RoguiRefresh(clock)
+    clock = clock or state.now
+    state.now = clock
+    if state.payload and clock - state.lastSync > 5 then
+        state.payload = false
+        state.source = 'none'
+        state.signature = false
+        state.note = 'stale'
+    end
+    return state.payload, state.source
+end
+
+--- Current payload (false when there is nothing to draw).
+function RoguiPayload()
+    return state.payload
+end
+
+--- 'rlx' while the mod is publishing, 'none' otherwise. There is no third
+--- source: this mod has no data of its own.
+function RoguiSource()
+    return state.source
+end
+
+--- What the bridge says about the link: '' when the bridge module is not
+--- loaded, 'no mod (<root>)' / 'waiting (<root>)' / 'linked <root>' otherwise.
+function RoguiLinkStatus()
+    local bridge = state.modules and state.modules.bridge
+    if bridge and type(bridge.Status) == 'function' then
+        local ok, text = pcall(bridge.Status)
+        if ok and type(text) == 'string' then return text end
+    end
+    if state.bridge and type(state.bridge.Status) == 'function' then
+        local ok, text = pcall(state.bridge.Status)
+        if ok and type(text) == 'string' then return text end
+    end
+    return ''
+end
+
+--- Diagnostic line for the log.
+function RoguiProviderNote()
+    if state.note == '' then return 'no source' end
+    return state.note
+end
 
 --- Hand control of the mod's own stat panel back (true) or take it over again.
 function RoguiSetOriginal(wanted, clock)
@@ -253,7 +238,7 @@ end
 
 --- Age the bridge clock (the arm delay after an offer appears).
 function RoguiAdvance(delta)
-    local bridge = state.bridge
+    local bridge = bridgeModule()
     if bridge and type(bridge.Tick) == 'function' then pcall(bridge.Tick, delta) end
 end
 
@@ -286,10 +271,10 @@ function RoguiMarkAnswered(serial)
     if bridge and type(bridge.MarkAnswered) == 'function' then
         pcall(bridge.MarkAnswered, serial)
     end
-    if state.override then state.override.offer = false end
+    if state.payload then state.payload.offer = false end
 end
 
---- Bridge status for the settings menu: 'connected', 'waiting for data', ...
+--- Bridge status for the settings menu: 'linked <root>', 'waiting <root>', ...
 function RoguiBridgeStatus()
     local bridge = bridgeModule()
     if not bridge or type(bridge.Status) ~= 'function' then return 'no mod' end
@@ -307,112 +292,3 @@ function RoguiPanelRect()
     if ok and type(rect) == 'table' then return rect end
     return false
 end
-
---- Public API entry point for anything else that wants to feed the panel.
-function RoguiPush(payload)
-    local adopted = adopt(payload, 'bridge')
-    if not adopted then
-        state.note = 'push_rejected'
-        WARN('[ROGUI] push rejected: payload has no readable stats or offer')
-        return false
-    end
-    state.override = adopted
-    state.signature = false
-    state.note = 'push_ok'
-    return true
-end
-
-local function searchGlobals()
-    local i
-    for i = 1, table.getn(candidateGlobals) do
-        local value = rawget(_G, candidateGlobals[i])
-        if type(value) == 'table' and (type(value.stats) == 'table' or type(value.offer) == 'table') then
-            return value, candidateGlobals[i]
-        end
-    end
-    return false
-end
-
---- Resolve the active source. `clock` is the UI clock in seconds.
-function RoguiRefresh(sourceMode, clock)
-    clock = clock or 0
-    state.now = clock
-    -- Live data that stopped arriving means the game ended or the mod was
-    -- turned off; fall back rather than freeze on the last beat. A payload
-    -- pushed by hand has no beat to follow, so it never expires.
-    if state.override and state.override.origin == 'rlx' and clock - state.lastSync > 5 then
-        state.override = false
-        state.note = 'bridge stale'
-    end
-    if state.override then
-        state.source = state.override.origin or 'rlx'
-        state.payload = state.override
-        return state.payload, state.source
-    end
-
-    -- No live data for five seconds: the mod is absent or the game has not
-    -- started, so fall through to discovery and then the demo feed.
-    if clock - state.lastSync > 5 and sourceMode ~= 'demo' and clock - state.lastDiscovery >= 1 then
-        state.lastDiscovery = clock
-        local found, name = searchGlobals()
-        if found then
-            local adopted = adopt(found, name)
-            if adopted then
-                state.discovered = adopted
-                state.discoveryName = name
-                state.note = 'found ' .. tostring(name)
-            end
-        end
-    end
-
-    if state.discovered and sourceMode ~= 'demo' then
-        state.source = 'bridge'
-        state.payload = state.discovered
-        return state.payload, 'bridge'
-    end
-
-    if sourceMode == 'auto' or sourceMode == 'demo' then
-        if not state.demo then state.demo = RoguiDemoPayload() end
-        state.source = 'demo'
-        state.payload = state.demo
-        return state.payload, 'demo'
-    end
-    state.source = 'none'
-    state.payload = false
-    return false, 'none'
-end
-
---- Current payload (false when there is nothing to draw).
-function RoguiPayload()
-    return state.payload
-end
-
---- 'rlx', 'bridge', 'demo' or 'none'.
-function RoguiSource()
-    return state.source
-end
-
---- What the bridge says about the link to Roguelike Mode: '' when the bridge
---- module is not loaded, 'no mod (<root>)' / 'waiting (<root>)' / 'linked <root>'
---- otherwise. The header turns the first two into a NO LINK / WAITING badge,
---- because 'DEMO FEED' alone does not tell the player what to fix.
-function RoguiLinkStatus()
-    local bridge = state.modules and state.modules.bridge
-    if bridge and type(bridge.Status) == 'function' then
-        local ok, text = pcall(bridge.Status)
-        if ok and type(text) == 'string' then return text end
-    end
-    return ''
-end
-
---- Diagnostic line for the log and the settings menu.
-function RoguiProviderNote()
-    if state.note == '' then return 'no source' end
-    return state.note
-end
-
--- Public API: one global, harmless when unused.
-RoguelikeUI = rawget(_G, 'RoguelikeUI') or {}
-RoguelikeUI.Push = RoguiPush
-RoguelikeUI.Source = RoguiSource
-RoguelikeUI.Link = RoguiLinkStatus

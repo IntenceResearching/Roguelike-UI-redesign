@@ -375,11 +375,7 @@ local function RenderCards(payload, visible)
             end
             slot.rarity:SetText(string.upper(rarity))
             slot.rarity:SetColor(S.theme.RoguiRarityColor(rarity))
-            if payload.origin == 'demo' then
-                slot.hint:SetText('demo: click to take')
-            else
-                slot.hint:SetText('')
-            end
+            slot.hint:SetText('')
         end
     end
     if S.rerollButton then
@@ -455,32 +451,8 @@ local function PickCard(index)
         return
     end
 
-    local handler = rawget(_G, 'RoguelikeUI')
-    if handler and type(handler.OnPick) == 'function' then
-        local ok = pcall(handler.OnPick, card, index)
-        if not ok then WARN_ONCE('pick', 'OnPick handler failed') end
-        return
-    end
-    if payload.origin == 'demo' then
-        -- Demo feed: apply the first readable effect locally so the click does
-        -- something visible instead of nothing.
-        if type(card.effects) == 'table' then
-            local i
-            for i = 1, table.getn(card.effects) do
-                local effect = card.effects[i]
-                if type(effect) == 'table' and type(effect.stat) == 'string'
-                    and type(effect.amount) == 'number' then
-                    payload.stats[effect.stat] = effect.amount
-                end
-            end
-        end
-        payload.picks = (payload.picks or 0) + 1
-        payload.offer = false
-        S.offerVisible = false
-        TreeVisible(S.cardWindow, false)
-        S.lastChange = S.clock
-        RoguiRender()
-    end
+    -- A payload can only be the mod's own, so an unanswered offer here means
+    -- the callback was refused (replay, no army, too early) - logged above.
 end
 
 -- ---------------------------------------------------------------- build
@@ -687,7 +659,7 @@ local function BuildHeader()
     S.picks = picks
 
     local badge = Text(header, '', M('smallSize'))
-    badge:SetColor(color('demoBadge'))
+    badge:SetColor(color('textDim'))
     S.badge = badge
 
     -- How many stats the chosen row count cannot hold, e.g. '+21'.
@@ -799,7 +771,6 @@ local function BuildSettings()
         { key = 'rows', label = 'Rows', values = { 1, 2, 3, 4 } },
         { key = 'attach', label = 'Attach to mod panel', values = { true, false } },
         { key = 'ownCards', label = 'Own cards', values = { false, true } },
-        { key = 'source', label = 'Data', values = { 'auto', 'bridge', 'demo' } },
         { key = 'originalPanel', label = 'Mod panel', values = S.theme.RoguiEnums().originalPanels },
     }
     -- Its own plate on the root frame, not a list painted on top of the sheet:
@@ -1065,7 +1036,7 @@ function Create(metadata)
     S.provider.RoguiProviderInit({ catalog = S.catalog, location = location })
     -- Take over the roguelike mod's own panels, in memory only: its stat panel
     -- and its offer window are replaced by this one. If the mod is absent this
-    -- is a no-op and the provider falls back to the demo feed.
+    -- is a no-op and the panel stays dormant.
     S.provider.RoguiTakeover()
 
     -- Is Roguelike Mode here at all? Everything this mod draws is that mod's
@@ -1083,9 +1054,8 @@ function Create(metadata)
     S.config = S.prefs.RoguiLoad()
 
     -- Without Roguelike Mode there is nothing to draw: no panel, no tab, no work
-    -- behind the scenes. The demo feed exists for the test suite and for looking
-    -- at the layout in a sandbox, and it is off in a player profile.
-    if not S.modPresent and S.config.demo ~= true then
+    -- behind the scenes. This mod has no data of its own.
+    if not S.modPresent then
         S.dormant = true
         LOG('Roguelike Mode (roguelike-mode-v32) is not enabled: staying dormant -'
             .. ' no panel, no tab, no stats. Enable the two mods together.')
@@ -1183,7 +1153,7 @@ end
 function RoguiTick()
     if not S.ready or S.destroyed then return end
     local ok, err = pcall(function()
-        local payload, source = S.provider.RoguiRefresh(S.config.source, S.clock)
+        local payload, source = S.provider.RoguiRefresh(S.clock)
         if source ~= S.source then
             LOG('source ' .. tostring(S.source) .. ' -> ' .. tostring(source))
         end
@@ -1232,23 +1202,13 @@ end
 
 --- Called from UserSync so a bridge payload is picked up without waiting for
 --- the timer.
-function RoguiUpdate(payload)
+function RoguiUpdate()
     if not S.ready or S.destroyed then return end
-    -- Real source first: the roguelike mod publishes Sync.RLX on every beat and
-    -- the engine clears Sync after the frame, so it has to be read here.
+    -- The roguelike mod publishes Sync.RLX on every beat and the engine clears
+    -- Sync after the frame, so it has to be read here and nowhere else.
     local changed = false
-    local ok, adopted = pcall(S.provider.RoguiSync, rawget(_G, 'Sync'))
+    local ok, adopted = pcall(S.provider.RoguiSync, rawget(_G, 'Sync'), S.clock)
     if ok then changed = adopted == true end
-    if payload then
-        -- A companion that writes Sync.RoguelikeUI or calls Push directly. The
-        -- sim sends a fresh table every beat; adopt it at most twice a second
-        -- so the panel is not relaid out on every sync.
-        if S.clock - (S.lastPush or -10) >= 0.5 then
-            S.lastPush = S.clock
-            S.provider.RoguiPush(payload)
-            changed = true
-        end
-    end
     -- A new offer must be on screen immediately; anything else can wait for the
     -- panel's own timer.
     if changed then S.lastSyncRender = S.clock end
@@ -1528,10 +1488,9 @@ local function RenderHeader()
     elseif S.more then
         S.more:SetText('')
     end
-    if S.source == 'demo' then
-        -- 'DEMO FEED' on its own does not say why there is no data. Ask the
-        -- bridge: no mod -> the sim mod is not in this lobby; waiting -> it is,
-        -- but the game has not published a beat yet.
+    if not payload then
+        -- No data is a diagnosis, not a decoration: the mod is either not in
+        -- this lobby or it has not published a beat yet.
         local link = ''
         if S.provider.RoguiLinkStatus then
             local ok, text = pcall(S.provider.RoguiLinkStatus)
@@ -1542,10 +1501,10 @@ local function RenderHeader()
             S.badge:SetColor(color('bad'))
         elseif string.find(link, 'waiting') then
             S.badge:SetText('WAITING')
-            S.badge:SetColor(color('demoBadge'))
+            S.badge:SetColor(color('textDim'))
         else
-            S.badge:SetText('DEMO FEED')
-            S.badge:SetColor(color('demoBadge'))
+            S.badge:SetText('NO LINK')
+            S.badge:SetColor(color('bad'))
         end
     elseif payload and type(payload.className) == 'string' and payload.className ~= '' then
         -- The mod's class system: which class this army picked, if any.

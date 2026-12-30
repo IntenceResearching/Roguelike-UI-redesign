@@ -17,6 +17,10 @@
 | `RoguelikeUI-8.zip` | 61429 байт | `84da15dd94f662509fd9adaf9605cc57d02dd1f21881fa21c845e608864af215` |
 | `RoguelikeUI-9.zip` | 61559 байт | `8fa5322945104a5d1a05b26fda1034d62253e85ae719d9af27a96635d1bda6a6` |
 | `RoguelikeUI-10.zip` | 62266 байт | `4b47641a2743fb394adad0cbeb767cbd58a90f92797f9806a2b8520132d42981` |
+| `RoguelikeUI-11.zip` | 60105 байт | `d5b6f79a876b8568e1c7c73c4b001b5a0d4fbf09866f52e2ffdf37b728f933f8` |
+
+Версия 11: демо-лента, демо-бейдж, настройка «Data» и точка Push удалены
+полностью. Единственный источник — `Sync.RLX` самого Roguelike Mode.
 
 Версия 10: без Roguelike Mode мод спит (панель и таб не строятся, демо-лента
 только по полю `demo = true` в профиле); в `mod_info` и документации зафиксировано,

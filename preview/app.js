@@ -21,7 +21,7 @@
 
   // Values in the same shape lua/bridge.lua produces: percent stats as
   // fractions, splash/veterancy as absolute levels, kill progress as have/need.
-  const DEMO_STATS = {
+  const SAMPLE_STATS = {
     land_health: 0.35, land_damage: 0.12, land_range: 0.09, land_speed: 0.05,
     land_rof: 0.06, land_aoe: 3, land_vet: 2, land_cost: -0.06,
     air_health: 0.18, air_damage: 0.10, air_range: 0, air_rof: 0.08,
@@ -93,7 +93,7 @@
     scenario: 'none', offer: true, pinned: false, lang: 'ru',
     page: 0, settingsOpen: false, collapsed: false,
     x: null, y: null,
-    stats: Object.assign({}, DEMO_STATS),
+    stats: Object.assign({}, SAMPLE_STATS),
     picks: 7,
     rerolls: 2,
     tabHidden: false,
@@ -372,7 +372,7 @@
 
     // header
     els.picks.textContent = 'PICKS ' + state.picks;
-    els.badge.textContent = 'DEMO FEED';
+    els.badge.textContent = 'CLASS AEGIS';
     els.buttons.innerHTML = '';
     if (plan.pageCount > 1) {
       els.buttons.appendChild(button('arrow-left', 'Назад', () => { state.page = Math.max(0, state.page - 1); render(); }));
@@ -623,7 +623,7 @@
       + Math.round((extra.plan.height / (extra.plan.designHeight || 1080)) * 100) + ' %');
     st('stVisible', panelVisible ? (state.collapsed ? 'свёрнута' : 'показана') : (state.scenario === 'cutscene' ? 'скрыта катсценой' : 'скрыта'));
     st('stCards', !state.offer ? 'нет предложения' : state.offerTaken ? 'выбрана' : state.scenario === 'cutscene' ? 'в очереди' : 'показаны');
-    st('stSource', 'demo');
+    st('stSource', 'Sync.RLX');
   }
 
   // The tab hangs on the screen border, on the side the panel is docked to, and

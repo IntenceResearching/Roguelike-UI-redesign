@@ -30,7 +30,7 @@
 -- Where Roguelike Mode is mounted. The mod's own files import themselves from
 -- /mods/roguelikemode/, so that path has to exist - but if the player's folder
 -- has another name, FAF still knows the real mount point in __active_mods.
--- Guessing one path is how the first in-game build ended up on the demo feed.
+-- Guessing one path is how the first in-game build ended up with no data at all.
 local RLX_FALLBACK = '/mods/roguelikemode/'
 local RLX_UID_PATTERN = '^roguelike%-mode'
 local rlxRoot = false
@@ -578,7 +578,7 @@ function Install(catalog)
             local list = {}
             local i
             for i = 1, table.getn(roots) do list[i] = roots[i] end
-            log('roguelikemode not found: running on the demo feed. Tried: '
+            log('roguelikemode not found: the panel stays dormant. Tried: '
                 .. table.concat(list, ', '))
         end
         return false

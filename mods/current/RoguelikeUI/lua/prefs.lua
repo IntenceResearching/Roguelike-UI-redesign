@@ -29,7 +29,6 @@ function RoguiDefaults()
         page = 0,
         x = nil,
         y = nil,
-        source = 'auto',
         -- The sheet sits on the mod's own panel: same corner, same anchor, and
         -- it moves when the mod moves its panel. Only a drag breaks the tie.
         attach = true,
@@ -45,10 +44,6 @@ function RoguiDefaults()
         -- Hidden by the edge tab, not by the game UI: the player asked for a
         -- clear map and expects the little arrow to bring the panel back.
         tabHidden = false,
-        -- Demo feed. OFF by default: without Roguelike Mode the mod draws
-        -- nothing at all instead of inventing numbers. Only a developer profile
-        -- (or the test suite) turns this on to see the layout without the mod.
-        demo = false,
     }
 end
 
@@ -69,7 +64,6 @@ function RoguiSanitize(stored)
     if isOneOf(stored.preset, enums) then config.preset = stored.preset end
     if isOneOf(stored.dock, { 'top', 'bottom', 'left', 'right' }) then config.dock = stored.dock end
     if isOneOf(stored.hideMode, { 'follow_ui', 'idle_fade', 'always' }) then config.hideMode = stored.hideMode end
-    if isOneOf(stored.source, { 'auto', 'bridge', 'demo' }) then config.source = stored.source end
     if isOneOf(stored.originalPanel, { 'hide', 'show' }) then config.originalPanel = stored.originalPanel end
     if stored.showZeros == true or stored.showZeros == false then config.showZeros = stored.showZeros end
     if stored.collapsed == true or stored.collapsed == false then config.collapsed = stored.collapsed end
@@ -77,7 +71,6 @@ function RoguiSanitize(stored)
     if stored.tabHidden == true or stored.tabHidden == false then config.tabHidden = stored.tabHidden end
     if stored.rails == true or stored.rails == false then config.rails = stored.rails end
     if stored.attach == true or stored.attach == false then config.attach = stored.attach end
-    if stored.demo == true or stored.demo == false then config.demo = stored.demo end
     if stored.ownCards == true or stored.ownCards == false then config.ownCards = stored.ownCards end
     if type(stored.rows) == 'number' and stored.rows >= 1 and stored.rows <= 4 then
         config.rows = math.floor(stored.rows)

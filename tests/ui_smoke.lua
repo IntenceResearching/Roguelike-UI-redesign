@@ -272,8 +272,22 @@ local GLOBAL_STUBS = {
     __language = _G.__language,
 }
 
+--- Roguelike Mode itself. The bridge only ever sees its module tables: they are
+--- empty on purpose, because everything the sheet draws (stats, tick, offers)
+--- arrives through Sync.RLX exactly as it does in game.
+local RLX_ROOT = '/mods/roguelikemode/'
+Mock.rlxMounted = true
+local rlxModules = {}
+
 local function loadModule(path)
     if modules[path] then return modules[path] end
+    if string.sub(path, 1, #RLX_ROOT) == RLX_ROOT then
+        if not Mock.rlxMounted then
+            error('mock: roguelike mode is not mounted (' .. tostring(path) .. ')')
+        end
+        if not rlxModules[path] then rlxModules[path] = {} end
+        return rlxModules[path]
+    end
     if string.sub(path, 1, #MOD) ~= MOD then
         error('mock has no module for ' .. tostring(path))
     end
@@ -559,30 +573,55 @@ eq(sane.tabHidden, false, 'a fresh profile starts with the panel open')
 eq(prefs.RoguiSanitize({ tabHidden = true }).tabHidden, true, 'the tab state survives a profile round trip')
 eq(prefs.RoguiSanitize({ tabHidden = 'nonsense' }).tabHidden, false, 'a broken tab state is repaired')
 
--- provider
-local demo = provider.RoguiDemoPayload()
-ok(type(demo.stats) == 'table', 'demo payload carries stats')
-ok(table.getn(demo.offer) == 3, 'demo payload offers three cards')
-eq(provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 2 }), true, 'bridge payload is accepted')
-eq(provider.RoguiPush({ nonsense = true }), false, 'unreadable payload is rejected')
-local payload, source = provider.RoguiRefresh('auto', 100)
-eq(source, 'bridge', 'a pushed payload wins over the demo feed')
-eq(payload.picks, 2, 'pushed picks survive normalisation')
+-- provider: the only source is Roguelike Mode's own Sync.RLX
+local payload, source = provider.RoguiRefresh(0)
+eq(source, 'none', 'nothing is drawn before the mod publishes a beat')
+eq(payload, false, 'and the payload is empty, not invented')
+
+--- One beat of Roguelike Mode's own published state, in its own shape:
+--- Sync.RLX.Stats[army][statId], .Tick, .Offers[army].cards, .Picked.
+--- This is exactly what the sim mod writes and what the bridge reads.
+local function Beat(spec)
+    spec = spec or {}
+    local army = 1
+    -- The mod publishes nested blocks: pct[domain][stat] in whole percents,
+    -- bp/cost/vet blocks, and raw fields beside them.
+    local stats = { pct = {}, cost = {}, vet = {}, bp = {} }
+    local domain, block
+    for domain, block in pairs(spec.pct or {}) do stats.pct[domain] = block end
+    stats.picks = spec.picks
+    if spec.class then stats.class = spec.class end
+    local offers = {}
+    if spec.cards then
+        offers[army] = { seq = spec.seq or 1, rev = 0, rerolls = 0, cards = spec.cards }
+    end
+    Sync.RLX = {
+        Stats = { [army] = stats },
+        Tick = spec.tick or {},
+        Offers = offers,
+        Picked = {},
+    }
+    ui.RoguiUpdate()
+end
+
+--- The card shape the mod publishes.
+local function Card(id, name)
+    return { id = id, name = name, category = 'Land', rarity = 'RARE',
+             desc = 'test description', effects = {} }
+end
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_10', version = 10 }
--- Without Roguelike Mode there is nothing to draw, and the mod must not invent
--- numbers in a player profile: no panel, no tab, no demo feed unless the profile
--- asks for it. (The demo switch is what this suite runs on.)
-prefsStore.profile.profiles.test.roguelike_ui_redesign = { demo = false }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_11', version = 11 }
+-- Without Roguelike Mode there is nothing to draw and nothing is invented.
+Mock.rlxMounted = false
 ui.Create(metadata)
-eq(ui.RoguiState().ready, false, 'no roguelike mode and no demo: nothing is built')
+eq(ui.RoguiState().ready, false, 'no roguelike mode: nothing is built')
 eq(ui.RoguiState().dormant, true, 'the mod reports itself dormant')
 eq(ui.RoguiState().modPresent, false, 'and says the roguelike mod is absent')
 eq(ui.RoguiState().cells, 0, 'no cells are created while dormant')
 
-prefsStore.profile.profiles.test.roguelike_ui_redesign = { demo = true }
+Mock.rlxMounted = true
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')
@@ -596,7 +635,10 @@ ui.RoguiSettings().rows = 4
 ui.RoguiRender()
 eq(ui.RoguiState().placed, 49, 'four rows hold the whole catalogue')
 ok(state.visible, 'panel starts visible when the game UI is visible')
-eq(state.source, 'bridge', 'panel uses the pushed payload')
+eq(state.source, 'none', 'no beat yet, so there is nothing to draw')
+Beat({ pct = { LAND = { HEALTH = 50 } }, picks = 1, seq = 3,
+       cards = { Card('first', 'First card') } })
+eq(ui.RoguiState().source, 'rlx', 'the panel draws what the mod published')
 ok(Mock.tooltipCount == 0, 'no tooltip before the mouse moves')
 
 -- hover a cell: a tooltip with the stat name and description must appear
@@ -629,11 +671,7 @@ end
 ok(plusFifty, 'pushed +50% land health is drawn as +50%')
 
 -- an offer arrives, then a cutscene starts while it is on screen
-provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 2, offerSerial = 7, offer = {
-    { title = { us = 'Test card', ru = 'Тест' }, category = 'land', rarity = 'rare',
-      lines = { { text = { us = '+10% land health', ru = '+10%' }, tone = 'good' } } },
-} })
-ui.RoguiUpdate(nil)
+Beat({ pct = { LAND = { HEALTH = 50 } }, picks = 2, seq = 7, cards = { Card('testca', 'Test card') } })
 -- Cards are the mod's own window: the redesign only reads the offers.
 eq(ui.RoguiState().offerVisible, false, 'the mod cards are not repainted by default')
 eq(ui.RoguiSettings().ownCards, false, 'own cards are opt-in')
@@ -641,16 +679,10 @@ eq(ui.RoguiSettings().attach, true, 'the sheet is attached to the mod panel by d
 
 -- ... but the option is there for the players who want the restyle.
 ui.RoguiSettings().ownCards = true
-provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 2, offerSerial = 71, offer = {
-    { title = { us = 'Test card', ru = 'Тест' }, category = 'land', rarity = 'rare',
-      lines = { { text = { us = '+10% land health', ru = '+10%' }, tone = 'good' } } } } })
-ui.RoguiUpdate(nil)
+Beat({ pct = { LAND = { HEALTH = 50 } }, picks = 2, seq = 71, cards = { Card('testca', 'Test card') } })
 eq(ui.RoguiState().offerVisible, true, 'own cards draw the offer window when enabled')
 ui.RoguiSettings().ownCards = false
-provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 2, offerSerial = 72, offer = {
-    { title = { us = 'Test card', ru = 'Тест' }, category = 'land', rarity = 'rare',
-      lines = { { text = { us = '+10% land health', ru = '+10%' }, tone = 'good' } } } } })
-ui.RoguiUpdate(nil)
+Beat({ pct = { LAND = { HEALTH = 50 } }, picks = 2, seq = 72, cards = { Card('testca', 'Test card') } })
 eq(ui.RoguiState().offerVisible, false, 'and leave the window alone again when disabled')
 
 -- helpers to look at what is actually drawn
@@ -739,11 +771,7 @@ ok(keepsDock ~= nil, 'provider source is readable for diagnostics')
 
 -- the cards must still reach the player while the sheet is tabbed away
 ui.RoguiToggleTab()
-provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 3, offerSerial = 9, offer = {
-    { title = { us = 'Tabbed card', ru = 'Карта' }, category = 'land', rarity = 'rare',
-      lines = { { text = { us = '+5% land health', ru = '+5%' }, tone = 'good' } } },
-} })
-ui.RoguiUpdate(nil)
+Beat({ pct = { LAND = { HEALTH = 50 } }, picks = 3, seq = 9, cards = { Card('tabbed', 'Tabbed card') } })
 eq(ui.RoguiState().offerVisible, false, 'the sheet is tabbed away and the cards stay the mod\'s')
 eq(ui.RoguiState().visible, false, 'the sheet itself stays hidden while the offer is up')
 
@@ -763,7 +791,7 @@ eq(ui.RoguiState().tabHidden, false, 'the tab brings the sheet back')
 -- over the sheet's own header, which is what this guards against.
 eq(ui.RoguiToggleSettings(true), true, 'the gear opens the settings plate')
 local plate = ui.RoguiState()
-eq(plate.settingsRows, 8, 'the plate lists every setting')
+eq(plate.settingsRows, 7, 'the plate lists every setting')
 eq(plate.settingsParent, GetFrame(0), 'the plate lives on the root frame, not inside the sheet')
 ui.RoguiToggleSettings(false)
 eq(ui.RoguiState().settingsOpen, false, 'the close cross shuts the plate')
