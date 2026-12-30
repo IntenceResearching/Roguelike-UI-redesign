@@ -10,13 +10,12 @@
 
   const CAT = window.ROGUI_CATALOG;
   const M = {
-    // A strip, not a slab: 36x38 cells, 17 px icon, twelve across = 488 units
-    // (a quarter of 1920), one row = 70 units tall.
-    cellW: 36, cellH: 38, gapX: 4, gapY: 3,
-    padding: 6, headerH: 20, railH: 14, iconTop: 3, valueTop: 21,
-    iconSize: 17, valueSize: 10,
-    // hard bound: the sheet is a strip, not a wall (see RoguiPlan)
-    maxColumns: 12, hintH: 22,
+    // Measured on the 1366x768 screenshot: the stock eco panel is 395x57 units,
+    // two rows of ~28. That is the ceiling for the strip (RoguiPlan).
+    maxWidth: 395, maxRows: 4,
+    cellW: 26, cellH: 26, gapX: 1, gapY: 2,
+    padding: 4, headerH: 18, railH: 14, iconTop: 1, valueTop: 15,
+    iconSize: 14, valueSize: 9, hintH: 22,
     cardW: 168, cardH: 236, cardGap: 6, cardLines: 6,
   };
 
@@ -90,7 +89,7 @@
   const state = {
     width: 1920, height: 1080, uiScale: 1.0,
     preset: 'auto', dock: 'top', hideMode: 'follow_ui',
-    showZeros: false, rails: false, pickCount: 12,
+    showZeros: false, rails: false, pickCount: 12, rows: 2,
     scenario: 'none', offer: true, pinned: false, lang: 'ru',
     page: 0, settingsOpen: false, collapsed: false,
     x: null, y: null,
@@ -193,111 +192,66 @@
     return 'minimal';
   }
 
-  const MAX_ROWS = { wide: 3, compact: 2, minimal: 1 };
-
   function planGrid() {
     const designWidth = state.width / state.uiScale;
-    const preset = presetFor(designWidth, state.preset);
     const designHeight = state.height / state.uiScale;
-    // Three rows only on a 1920x1080 screen with the wide preset chosen.
-    let rowsAllowed = MAX_ROWS[preset];
-    if (preset === 'wide' && (designWidth < 1900 || designHeight < 1000)) rowsAllowed = 2;
-    const narrow = state.dock === 'left' || state.dock === 'right';
-    const percent = narrow ? 0.55 : 1;
-    let available = Math.floor((designWidth - M.padding * 2) * percent);
-    const fraction = preset === 'compact' ? 0.56 : preset === 'minimal' ? 0.6 : 0.52;
-    const capped = Math.floor(designWidth * fraction);
-    if (available > capped) available = capped;
-    if (available < M.cellW + M.padding * 2) available = M.cellW + M.padding * 2;
-    let columns = Math.floor((available + M.gapX) / (M.cellW + M.gapX));
-    if (columns < 1) columns = 1;
-    const maxColumns = Math.floor((designWidth - M.padding * 2 + M.gapX) / (M.cellW + M.gapX));
-    if (columns > maxColumns) columns = maxColumns;
-    if (columns > M.maxColumns) columns = M.maxColumns;
+    const preset = presetFor(designWidth, state.preset);
+    const cells = CAT.stats;
 
-    const cells = visibleStats();
-    let rows = rowsAllowed;
-    let capacity = columns * rows;
-    if (capacity > cells.length && cells.length > 0) {
-      const needed = Math.ceil(cells.length / columns);
-      if (needed < rows) rows = needed;
-      capacity = columns * rows;
-    }
-    let pageCount = capacity > 0 && cells.length > capacity ? Math.ceil(cells.length / capacity) : 1;
-    const showRail = state.rails === true;
-    const railOffset = showRail ? M.railH + 2 : 0;
-
-    // Nothing taken yet: a narrow header and one line of text, not an empty grid.
     if (cells.length === 0) {
       return {
-        preset, designWidth, columns: 0, rows: 0, capacity: 0, pageCount: 1,
-        width: 220, height: M.padding * 2 + M.headerH + M.hintH,
-        cells, showRail: false, railOffset: 0, empty: true,
-        designHeight,
+        preset, designWidth, designHeight, columns: 0, rows: 0, capacity: 0,
+        pageCount: 1, width: 220, height: M.padding * 2 + M.headerH + M.hintH,
+        cells, empty: true, hidden: 0,
       };
     }
 
-    const width = M.padding * 2 + columns * M.cellW + (columns - 1) * M.gapX;
-    let height = M.padding * 2 + M.headerH + railOffset + rows * M.cellH + (rows - 1) * M.gapY;
-
-    // Height guard: never more than 26 percent of the screen; drop a row and
-    // paginate instead.
-    const limit = Math.floor(designHeight * 0.26);
-    while (rows > 1 && height > limit) {
-      rows -= 1;
-      capacity = columns * rows;
-      pageCount = cells.length > capacity ? Math.ceil(cells.length / capacity) : 1;
-      height = M.padding * 2 + M.headerH + railOffset + rows * M.cellH + (rows - 1) * M.gapY;
+    // The eco panel is the ceiling: same width, and a row no taller than an eco
+    // row. The player picks the rows; that decides how many stats fit, never how
+    // big a cell is.
+    const rows = Math.max(1, Math.min(M.maxRows, state.rows));
+    let columns = Math.floor((M.maxWidth - M.padding * 2 + M.gapX) / (M.cellW + M.gapX));
+    if (columns < 1) columns = 1;
+    let width = M.padding * 2 + columns * M.cellW + (columns - 1) * M.gapX;
+    if (width > designWidth) {
+      columns = Math.max(1, Math.floor((designWidth - M.padding * 2 + M.gapX) / (M.cellW + M.gapX)));
+      width = M.padding * 2 + columns * M.cellW + (columns - 1) * M.gapX;
     }
-    return { preset, designWidth, designHeight, columns, rows, capacity, pageCount, width, height, cells, showRail, railOffset };
+    const capacity = columns * rows;
+    const hidden = Math.max(0, cells.length - capacity);
+    const height = M.padding * 2 + M.headerH + rows * M.cellH + (rows - 1) * M.gapY;
+    return {
+      preset, designWidth, designHeight, columns, rows, capacity, pageCount: 1,
+      width, height, cells, hidden,
+    };
   }
 
-  // Only the stats that were actually taken are drawn ("changed only"), and the
-  // slider decides how many cards have been taken so far.
+  // The mock's card slider decides how many stats have been taken so far.
   function valueOf(stat, index) {
     if (index >= state.pickCount) return 0;
     return state.stats[stat.id];
   }
 
   function visibleStats() {
-    return CAT.stats.filter((stat, index) => {
-      if (state.showZeros) return true;
-      const value = valueOf(stat, index);
-      return value !== undefined && value !== 0;
-    });
+    return CAT.stats.slice();
   }
 
-  // same category-aware placement as RoguiArrangeCells
   function arrange(plan) {
     const placed = [];
-    let row = 0, column = 0, page = 0, previous = null, groupStart = true;
     const cells = plan.cells;
     for (let i = 0; i < cells.length; i += 1) {
-      const cell = cells[i];
-      if (previous !== cell.category) {
-        let remaining = 0;
-        for (let j = i; j < cells.length; j += 1) {
-          if (cells[j].category !== cell.category) break;
-          remaining += 1;
-        }
-        const free = plan.columns - column;
-        if (column > 0 && free < 2 && remaining > free) {
-          column = 0;
-          row += 1;
-          if (row >= plan.rows) { row = 0; column = 0; page += 1; }
-        }
-        previous = cell.category;
-        groupStart = true;
-      }
-      if (column >= plan.columns) { column = 0; row += 1; }
-      if (row >= plan.rows) { row = 0; column = 0; page += 1; }
+      if (i >= plan.capacity) break;
+      const row = Math.floor(i / plan.columns);
+      const column = i - row * plan.columns;
       placed.push({
-        cell, page, row, column, groupStart,
+        cell: cells[i],
+        page: 0,
+        row,
+        column,
+        groupStart: i === 0 || cells[i - 1].category !== cells[i].category,
         x: M.padding + column * (M.cellW + M.gapX),
-        y: M.padding + M.headerH + plan.railOffset + row * (M.cellH + M.gapY),
+        y: M.padding + M.headerH + row * (M.cellH + M.gapY),
       });
-      groupStart = false;
-      column += 1;
     }
     return placed;
   }
@@ -402,6 +356,11 @@
     y = Math.max(0, Math.min(y, gameH - height));
     panel.style.left = x + 'px';
     panel.style.top = y + 'px';
+    const ecoEl = document.getElementById('ecoref');
+    if (ecoEl) {
+      ecoEl.style.width = 395 * k + 'px';
+      ecoEl.style.height = 57 * k + 'px';
+    }
     const slotEl = document.getElementById('modslot');
     if (slotEl) {
       slotEl.style.left = slot.left + 'px';
@@ -477,8 +436,7 @@
         ['Раскладка', LABELS[state.preset] || state.preset, () => cycle('preset', ['auto', 'wide', 'compact', 'minimal'])],
         ['Причал', LABELS[state.dock] || state.dock, () => cycle('dock', ['top', 'bottom', 'left', 'right'])],
         ['Скрытие', LABELS[state.hideMode] || state.hideMode, () => cycle('hideMode', ['follow_ui', 'idle_fade', 'always'])],
-        ['Нулевые статы', state.showZeros ? 'да' : 'нет', () => { state.showZeros = !state.showZeros; state.page = 0; render(); }],
-        ['Рейлы категорий', state.rails ? 'да' : 'нет', () => { state.rails = !state.rails; render(); }],
+        ['Ряды', String(state.rows), () => { state.rows = state.rows % M.maxRows + 1; render(); }],
         ['Привязка к панели мода', state.attach ? 'да' : 'нет', () => { state.attach = !state.attach; render(); }],
         ['Свои карты', state.ownCards ? 'да' : 'нет', () => { state.ownCards = !state.ownCards; render(); }],
         ['Источник', 'Sync.RLX', () => {}],
@@ -656,7 +614,8 @@
     const st = (id, value) => { document.getElementById(id).textContent = value; };
     st('stPreset', extra.plan.preset);
     st('stGrid', extra.plan.columns + ' × ' + extra.plan.rows);
-    st('stCells', extra.plan.cells.length + ' / ' + extra.plan.pageCount);
+    st('stCells', extra.plan.capacity + ' из ' + extra.plan.cells.length);
+    st('stHidden', extra.plan.hidden > 0 ? '+' + extra.plan.hidden + ' скрыто' : 'все видны');
     // Design units, not the mock's stage pixels: this is what the game gets.
     st('stSize', extra.plan.width + ' × ' + extra.plan.height + ' ед.');
     st('stAttach', state.attach ? 'к панели мода' : 'свободно');
@@ -824,9 +783,11 @@
     state.page = 0;
     render();
   });
-  document.getElementById('showZeros').addEventListener('change', (event) => {
-    state.showZeros = event.target.checked;
-    state.page = 0;
+  document.getElementById('rownum').addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    [...event.currentTarget.querySelectorAll('button')].forEach((b) => b.classList.toggle('on', b === button));
+    state.rows = Number(button.dataset.v);
     render();
   });
 
@@ -890,7 +851,9 @@
     mark('languages', state.lang, 'v');
     document.getElementById('offer').checked = state.offer;
     document.getElementById('pinned').checked = state.pinned;
-    document.getElementById('showZeros').checked = state.showZeros;
+    document.querySelectorAll('#rownum button').forEach((b) => {
+      b.classList.toggle('on', Number(b.dataset.v) === state.rows);
+    });
     document.getElementById('pickCount').value = state.pickCount;
     document.getElementById('pickCountOut').textContent = String(state.pickCount);
   }

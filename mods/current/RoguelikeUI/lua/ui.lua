@@ -210,23 +210,13 @@ end
 local function RebuildPlan()
     local catalog = S.catalog
     local stats = catalog.RoguiStats()
+    -- The whole catalogue, always, in catalogue order: the strip is a table of
+    -- stats, so its width does not jump around as picks come in. A stat that is
+    -- still untouched reads '-'.
     local filtered = {}
-    local payload = S.payload
     local i
     for i = 1, table.getn(stats) do
-        local entry = stats[i]
-        local value = payload and payload.stats and payload.stats[entry.id] or nil
-        -- "Changed only", the way the original panel defaults: a stat that is
-        -- still at zero (or has no data at all) is not drawn, so an untouched
-        -- army does not get a wall of dashes across the screen.
-        local interesting = value ~= nil
-        if interesting and type(value) == 'number'
-            and value > -0.0005 and value < 0.0005 then
-            interesting = false
-        end
-        if S.config.showZeros or interesting then
-            table.insert(filtered, entry)
-        end
+        filtered[i] = stats[i]
     end
     S.filtered = filtered
 
@@ -236,16 +226,15 @@ local function RebuildPlan()
         heightUnits = heightUnits,
         preset = S.config.preset,
         dock = S.config.dock,
-        cellW = M('cellW'),
-        cellH = M('cellH'),
         gapX = M('gapX'),
-        gapY = M('gapY'),
         padding = M('padding'),
         headerH = M('headerH'),
-        railH = M('railH'),
         hintH = M('hintH'),
-        maxColumns = M('maxColumns'),
-        rails = S.config.rails == true,
+        cellW = M('cellW'),
+        cellH = M('cellH'),
+        maxWidthUnits = M('ecoWidth'),
+        maxRows = M('maxRows'),
+        rows = S.config.rows or 2,
         totalCells = table.getn(filtered),
     })
     S.plan = plan
@@ -696,6 +685,11 @@ local function BuildHeader()
     badge:SetColor(color('demoBadge'))
     S.badge = badge
 
+    -- How many stats the chosen row count cannot hold, e.g. '+21'.
+    local more = Text(header, '', M('smallSize'))
+    more:SetColor(color('textFaint'))
+    S.more = more
+
     local tooltipBody = nil
 
     local function IconButton(parent, texture, size, tooltip, action)
@@ -800,8 +794,7 @@ local function BuildSettings()
         { key = 'preset', label = 'Layout', values = S.theme.RoguiEnums().presets },
         { key = 'dock', label = 'Dock', values = S.theme.RoguiEnums().docks },
         { key = 'hideMode', label = 'Hide', values = S.theme.RoguiEnums().hideModes },
-        { key = 'showZeros', label = 'Show zero stats', values = { true, false } },
-        { key = 'rails', label = 'Category rails', values = { false, true } },
+        { key = 'rows', label = 'Rows', values = { 1, 2, 3, 4 } },
         { key = 'attach', label = 'Attach to mod panel', values = { true, false } },
         { key = 'ownCards', label = 'Own cards', values = { false, true } },
         { key = 'source', label = 'Data', values = { 'auto', 'bridge', 'demo' } },
@@ -1370,6 +1363,7 @@ local function LayoutPanel()
     local leftRoom = width - rightCluster
     S.Layout.SetDimensions(S.title, math.max(sc(40), leftRoom - sc(plan.padding)), sc(plan.headerH))
     S.Layout.AtLeftTopIn(S.title, header, sc(plan.padding), sc(5))
+    S.Layout.AtLeftTopIn(S.more, header, sc(plan.padding + 60), sc(7))
     local showPicks = leftRoom >= sc(plan.padding + 82 + 56)
     MarkHidden(S.picks, not showPicks)
     S.Layout.AtLeftTopIn(S.picks, header, sc(plan.padding + 84), sc(6))
@@ -1438,6 +1432,7 @@ local function RenderCells()
             local tone = S.catalog.RoguiValueTone(entry, value)
             S.Layout.SetDimensions(cell.bg, sc(plan.cellW), sc(plan.cellH))
             S.Layout.AtLeftTopIn(cell.bg, S.panel, sc(slot.x), sc(slot.y))
+            cell.bg:UseAlphaHitTest(false)
             cell.bg.Depth:Set(S.depth + 3)
             cell.bg:SetSolidColor(color('cell'))
             cell.bg:UseAlphaHitTest(false)
@@ -1446,14 +1441,18 @@ local function RenderCells()
             S.Layout.AtLeftTopIn(cell.accent, cell.bg, 0, 0)
             cell.accent:SetSolidColor(S.theme.RoguiCategoryColor(entry.category))
             cell.accent.Depth:Set(S.depth + 4)
-            S.Layout.SetDimensions(cell.icon, sc(M('iconSize')), sc(M('iconSize')))
-            S.Layout.AtLeftTopIn(cell.icon, cell.bg, sc(math.floor((plan.cellW - M('iconSize')) / 2)), sc(M('iconTop')))
+            local iconSize = plan.iconSize or M('iconSize')
+            S.Layout.SetDimensions(cell.icon, sc(iconSize), sc(iconSize))
+            S.Layout.AtLeftTopIn(cell.icon, cell.bg,
+                sc(math.floor((plan.cellW - iconSize) / 2)), sc(M('iconTop')))
             cell.icon:SetTexture(S.metadata.location .. '/textures/' .. entry.icon .. '.dds')
             cell.icon.Depth:Set(S.depth + 5)
             -- Text.Width follows the string advance, so centring works without
             -- measuring anything ourselves (maui/text.lua:52).
             S.Layout.AtHorizontalCenterIn(cell.value, cell.bg, 0)
-            S.Layout.AtTopIn(cell.value, cell.bg, sc(M('valueTop')))
+            S.Layout.AtTopIn(cell.value, cell.bg, sc(plan.cellH - M('valueSize') - 3))
+            -- Too narrow for a number: the icon alone still tells you the stat.
+            MarkHidden(cell.value, plan.iconOnly == true)
             cell.value:SetText(S.catalog.RoguiFormatValue(entry, value))
             cell.value:SetColor(toneColor(tone))
             cell.value.Depth:Set(S.depth + 6)
@@ -1506,6 +1505,12 @@ local function RenderHeader()
         S.picks:SetText('PICKS ' .. tostring(picks))
     else
         S.picks:SetText('')
+    end
+    local hidden = plan and plan.hidden or 0
+    if hidden > 0 and S.more then
+        S.more:SetText('+' .. tostring(hidden))
+    elseif S.more then
+        S.more:SetText('')
     end
     if S.source == 'demo' then
         -- 'DEMO FEED' on its own does not say why there is no data. Ask the

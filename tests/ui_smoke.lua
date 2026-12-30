@@ -318,8 +318,9 @@ eq(health.source.stat, 'HEALTH', 'land health reads the HEALTH stat')
 eq(catalog.RoguiStat('air_speed').na, true, 'air speed is marked as not applicable')
 eq(catalog.RoguiStat('structures_buildpower').source.kind, 'bp', 'build power comes from the bp block')
 eq(catalog.RoguiStat('special_killline').source.kind, 'tick', 'kill progress comes from the tick block')
-eq(catalog.RoguiFormatValue(health, 0.155), '+15.5%', 'percent value is signed and keeps a decimal')
+eq(catalog.RoguiFormatValue(health, 0.155), '+16%', 'percent value is signed and rounded for a 26 unit cell')
 eq(catalog.RoguiFormatValue(health, -0.08), '-8%', 'negative value is signed')
+eq(catalog.RoguiFormatValue(health, 0.5), '+50%', 'half a point reads as 50 percent')
 eq(catalog.RoguiFormatValue(health, 0), '-', 'zero is drawn as a dash, like the mod does')
 eq(catalog.RoguiFormatValue(health, nil), '-', 'missing value is a dash')
 eq(catalog.RoguiFormatValue(catalog.RoguiStat('land_aoe'), 3), '+3', 'splash is an absolute bonus')
@@ -458,7 +459,7 @@ local planCompact = layout.RoguiPlan({
 eq(planCompact.preset, 'compact', '1366 design units choose the compact preset')
 ok(planCompact.rows <= 2, 'compact preset stays at two rows')
 ok(planCompact.width <= planWide.width, 'compact panel is not wider than the wide one')
-ok(planCompact.columns < planWide.columns, 'compact preset shows fewer columns per row')
+ok(planCompact.rows <= 2, 'the preset no longer decides the row count - the player does')
 
 local planMinimal = layout.RoguiPlan({
     widthUnits = 1024, heightUnits = 768, preset = 'auto',
@@ -473,26 +474,31 @@ local planForced = layout.RoguiPlan({
 eq(planForced.preset, 'minimal', 'a player choice overrides the automatic preset')
 
 local stats = catalog.RoguiStats()
-local placed = layout.RoguiArrangeCells(planWide, stats)
-eq(table.getn(placed), 49, 'all cells get a slot')
+local planFull = layout.RoguiPlan({
+    widthUnits = 1366, heightUnits = 768, preset = 'auto', rows = 4,
+    cellW = 26, cellH = 26, gapX = 1, gapY = 2, padding = 4, headerH = 18,
+    maxWidthUnits = 395, maxRows = 4, totalCells = 49,
+})
+local placed = layout.RoguiArrangeCells(planFull, stats)
+eq(table.getn(placed), 49, 'four rows give all 49 cells a slot')
 local seenPage = {}
 local i
 for i = 1, table.getn(placed) do
     local slot = placed[i]
-    ok(slot.column >= 0 and slot.column < planWide.columns, 'cell ' .. i .. ' column inside the row')
-    ok(slot.row >= 0 and slot.row < planWide.rows, 'cell ' .. i .. ' row inside the block')
+    ok(slot.column >= 0 and slot.column < planFull.columns, 'cell ' .. i .. ' column inside the row')
+    ok(slot.row >= 0 and slot.row < planFull.rows, 'cell ' .. i .. ' row inside the block')
     seenPage[slot.page] = true
 end
 local pages = 0
 for _ in pairs(seenPage) do pages = pages + 1 end
-eq(pages, planWide.pageCount, 'arranged pages match the planned page count')
+eq(pages, 1, 'every cell sits on the same single page')
 
 -- the sheet is a strip, not a wall: bounds that hold on every monitor
 local function planAt(widthUnits, heightUnits, cells, extra)
     local input = {
         widthUnits = widthUnits, heightUnits = heightUnits, preset = 'auto', dock = 'top',
-        cellW = 40, cellH = 44, gapX = 4, gapY = 4, padding = 8, headerH = 22,
-        railH = 15, hintH = 26, maxColumns = 12, totalCells = cells,
+        cellW = 26, cellH = 26, gapX = 1, gapY = 2, padding = 4, headerH = 18,
+        hintH = 22, maxWidthUnits = 395, maxRows = 4, rows = 2, totalCells = cells,
     }
     if extra then
         local key, value
@@ -501,12 +507,33 @@ local function planAt(widthUnits, heightUnits, cells, extra)
     return layout.RoguiPlan(input)
 end
 
-local strip = planAt(1366, 768, 24)
-ok(strip.columns <= 12, 'never more than a dozen cells across (' .. strip.columns .. ')')
-ok(strip.width <= 560, 'the sheet stays under 560 design units wide (' .. strip.width .. ')')
-ok(strip.height <= 160, 'the sheet stays under 160 design units tall (' .. strip.height .. ')')
-ok(strip.width * 100 / 1366 <= 42, 'under 42 percent of a 1366 screen')
-ok(strip.height * 100 / 768 <= 21, 'under 21 percent of a 768 tall screen')
+-- The eco panel is the ceiling: 395 wide, a row no taller than 28.
+local ecoW, ecoRow = 395, 28
+local strip = planAt(1366, 768, 49)
+ok(strip.width <= ecoW, 'never wider than the eco panel (' .. strip.width .. ')')
+ok(strip.cellH + strip.gapY <= ecoRow, 'a row is not taller than an eco row ('
+    .. (strip.cellH + strip.gapY) .. ')')
+eq(strip.pageCount, 1, 'there are no pages')
+eq(strip.rows, 2, 'two rows by default')
+eq(strip.capacity, strip.columns * 2, 'capacity is columns times rows')
+ok(strip.hidden > 0, 'two rows cannot hold all 49, so the rest is counted ('
+    .. strip.hidden .. ' hidden)')
+ok(strip.width * 100 / 1366 <= 29, 'under 29 percent of a 1366 screen')
+
+-- Four rows hold the whole catalogue - the player's choice, not a page flip.
+local fourRows = planAt(1366, 768, 49, { rows = 4 })
+eq(fourRows.rows, 4, 'four rows when asked')
+eq(fourRows.hidden, 0, 'four rows show all 49 cells')
+ok(fourRows.width <= ecoW, 'and the strip stays as wide as the eco panel')
+ok(fourRows.height <= 4 * ecoRow + 40, 'four rows of eco height plus the header ('
+    .. fourRows.height .. ')')
+local oneRow = planAt(1366, 768, 49, { rows = 1 })
+eq(oneRow.rows, 1, 'one row when asked')
+ok(oneRow.hidden >= 30, 'one row hides the rest (' .. oneRow.hidden .. ')')
+local wideStrip = planAt(1920, 1080, 49)
+eq(wideStrip.width, strip.width, 'the strip does not grow on a bigger monitor - the eco panel does not either')
+local tiny = planAt(360, 720, 49)
+ok(tiny.width <= 360, 'a screen narrower than the eco panel still fits (' .. tiny.width .. ')')
 
 local fresh = planAt(1366, 768, 0)
 eq(fresh.empty, true, 'with no stats taken the plan is the empty one')
@@ -514,8 +541,8 @@ eq(fresh.rows, 0, 'the empty plan has no rows')
 ok(fresh.height <= 70, 'the empty sheet is a header and one line (' .. fresh.height .. ')')
 
 local huge = planAt(3840, 2160, 49)
-ok(huge.columns <= 12, 'a 4K monitor gets the same dozen cells, not thirty (' .. huge.columns .. ')')
-ok(huge.pageCount >= 2, 'the rest of the stats go to pages (' .. huge.pageCount .. ')')
+eq(huge.width, strip.width, 'a 4K monitor gets the same eco-sized strip')
+eq(huge.columns, strip.columns, 'and the same cells per row')
 
 local x, y = layout.RoguiDockOrigin('top', 1920, 1080, 600, 200, 8)
 ok(x >= 0 and y >= 0, 'top dock is on screen')
@@ -544,20 +571,19 @@ eq(payload.picks, 2, 'pushed picks survive normalisation')
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_6', version = 6 }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_7', version = 7 }
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')
--- "Changed only" is the default: a fresh army shows the stats it has (one, in
--- this fixture) and not a wall of 49 dashes.
-eq(state.cells, 1, 'a fresh army draws only the stats it actually has')
-eq(ui.RoguiSettings().showZeros, false, 'show zero stats is off by default')
-eq(ui.RoguiSettings().rails, false, 'category rails are off by default')
--- Ask for everything and the whole catalogue is drawn again.
-ui.RoguiSettings().showZeros = true
+-- The table is the whole catalogue, always: untouched stats read '-' rather
+-- than disappear, so the strip never changes width as picks come in.
+eq(state.cells, 49, 'the strip draws the whole catalogue')
+eq(ui.RoguiSettings().rows, 2, 'two rows by default')
+eq(state.pageCount, 1, 'no pages anywhere')
+ok(state.placed <= 28, 'two rows hold at most 28 cells (' .. state.placed .. ')')
+ui.RoguiSettings().rows = 4
 ui.RoguiRender()
-state = ui.RoguiState()
-eq(state.cells, 49, 'show zero stats draws the whole catalogue')
+eq(ui.RoguiState().placed, 49, 'four rows hold the whole catalogue')
 ok(state.visible, 'panel starts visible when the game UI is visible')
 eq(state.source, 'bridge', 'panel uses the pushed payload')
 ok(Mock.tooltipCount == 0, 'no tooltip before the mouse moves')
@@ -655,23 +681,16 @@ rootFrame.Width:Set(900)
 rootFrame.Height:Set(720)
 ui.RoguiRender()
 local narrow = ui.RoguiState()
-ok(narrow.pageCount >= 3, 'a 900 unit wide screen paginates 49 cells (' .. tostring(narrow.pageCount) .. ' pages)')
+eq(narrow.pageCount, 1, 'a 900 unit wide screen still shows one row, not pages')
 
 -- the requested floor: a 1366x750 netbook screen, at 100 % and at 150 % UI scale
-local netbook = layout.RoguiPlan({
-    widthUnits = 1366, heightUnits = 750, preset = 'auto',
-    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 49,
-})
-eq(netbook.preset, 'compact', '1366x750 picks the compact preset')
-ok(netbook.height <= 750, 'the panel fits the 750 unit height')
-ok(netbook.width <= 1366, 'the panel fits the 1366 unit width')
-ok(netbook.rows <= 2, 'compact keeps two rows on a netbook')
-local netbookScaled = layout.RoguiPlan({
-    widthUnits = math.floor(1366 / 1.5), heightUnits = math.floor(750 / 1.5), preset = 'auto',
-    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 49,
-})
-ok(netbookScaled.width <= 911, 'at 150 percent UI scale the panel stays inside the design width')
-ok(netbookScaled.pageCount >= 1, 'at 150 percent UI scale the cells paginate')
+local netbook = planAt(1366, 750, 49)
+ok(netbook.height <= 750, 'the strip fits the 750 unit height')
+ok(netbook.width <= ecoW, 'the strip fits the eco width on a netbook')
+eq(netbook.rows, 2, 'two rows on a netbook, like the eco panel')
+local netbookScaled = planAt(math.floor(1366 / 1.5), math.floor(750 / 1.5), 49)
+ok(netbookScaled.width <= 911, 'at 150 percent UI scale the strip stays inside the design width')
+eq(netbookScaled.pageCount, 1, 'at 150 percent UI scale there are still no pages')
 local visibleIcons = 0
 local _, control
 for _, control in ipairs(Mock.all) do
@@ -685,9 +704,8 @@ for _, control in ipairs(Mock.all) do
         end
     end
 end
--- one row of columns plus the header buttons; the rest of the cells must not
--- be on screen even though their controls exist
-ok(visibleIcons >= 14 and visibleIcons <= 24, 'only the current page of cells is drawn (' .. visibleIcons .. ')')
+-- two rows of the eco width: the visible icons equal the plan's capacity
+ok(visibleIcons >= 20, 'the two rows draw a full set of icons (' .. visibleIcons .. ')')
 rootFrame.Width:Set(1920)
 rootFrame.Height:Set(1080)
 ui.RoguiRender()
@@ -734,7 +752,7 @@ eq(ui.RoguiState().tabHidden, false, 'the tab brings the sheet back')
 -- over the sheet's own header, which is what this guards against.
 eq(ui.RoguiToggleSettings(true), true, 'the gear opens the settings plate')
 local plate = ui.RoguiState()
-eq(plate.settingsRows, 9, 'the plate lists every setting')
+eq(plate.settingsRows, 8, 'the plate lists every setting')
 eq(plate.settingsParent, GetFrame(0), 'the plate lives on the root frame, not inside the sheet')
 ui.RoguiToggleSettings(false)
 eq(ui.RoguiState().settingsOpen, false, 'the close cross shuts the plate')

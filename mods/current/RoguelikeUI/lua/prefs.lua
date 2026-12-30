@@ -33,6 +33,10 @@ function RoguiDefaults()
         -- The sheet sits on the mod's own panel: same corner, same anchor, and
         -- it moves when the mod moves its panel. Only a drag breaks the tie.
         attach = true,
+        -- Rows of the strip: the player's choice, 1..4. Each row is exactly the
+        -- height of an eco row, and the strip never gets wider than the eco
+        -- panel, so more rows means more stats, not a bigger cell.
+        rows = 2,
         -- Cards stay the mod's: the redesign does not repaint the offer window.
         ownCards = false,
         -- 'hide' takes over Roguelike Mode's own stat panel; 'show' hands it
@@ -70,6 +74,9 @@ function RoguiSanitize(stored)
     if stored.rails == true or stored.rails == false then config.rails = stored.rails end
     if stored.attach == true or stored.attach == false then config.attach = stored.attach end
     if stored.ownCards == true or stored.ownCards == false then config.ownCards = stored.ownCards end
+    if type(stored.rows) == 'number' and stored.rows >= 1 and stored.rows <= 4 then
+        config.rows = math.floor(stored.rows)
+    end
     if type(stored.page) == 'number' and stored.page >= 0 then config.page = math.floor(stored.page) end
     if type(stored.x) == 'number' then config.x = stored.x end
     if type(stored.y) == 'number' then config.y = stored.y end

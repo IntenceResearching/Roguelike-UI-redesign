@@ -342,7 +342,9 @@ function RoguiFormatValue(entry, value)
         if value > -0.0005 and value < 0.0005 then return '-' end
         local sign = '+'
         if value < 0 then sign = '-' end
-        return sign .. trimZero(fmtFraction(value)) .. '%'
+        -- A cell is 26 units wide, so the value has to be short: '+16%' rather
+        -- than '+15.5%'. A decimal is not worth a clipped line.
+        return sign .. tostring(math.floor(math.abs(value) * 100 + 0.5)) .. '%'
     end
 
     if kind == 'signed' then

@@ -1,7 +1,7 @@
 :root {
   --bg: #0a0e14;
   --bg-2: #111823;
-  --panel: rgba(17, 25, 34, 0.77);
+  --panel: rgba(15, 21, 29, 0.42);
   --edge: #2d3f52;
   --header: #1b2634;
   --cell: #1a2431;
@@ -403,4 +403,28 @@ body {
   font-size: 9px;
   color: rgba(170, 200, 225, 0.75);
   white-space: nowrap;
+}
+
+/* The stock eco panel, at its measured size, so the strip can be compared to it. */
+.ecoref {
+  position: absolute;
+  left: 8px; top: 8px;
+  border: 1px solid rgba(180, 220, 120, 0.5);
+  border-radius: 6px;
+  background: rgba(20, 26, 34, 0.33);
+  padding: 2px 4px;
+  z-index: 4;
+  pointer-events: none;
+}
+.ecoref .ecorow { display: flex; align-items: center; gap: 6px; height: 26px; }
+.ecoref .ecoicon { width: 18px; height: 18px; border-radius: 50%; display: block; }
+.ecoref .ecoicon.mass { background: #2e6b31; }
+.ecoref .ecoicon.energy { background: #6b5a1f; }
+.ecoref .ecobar { flex: 1; height: 4px; border-radius: 2px; }
+.ecoref .ecobar.mass { background: #6ddc5a; }
+.ecoref .ecobar.energy { background: #e8a33c; }
+.ecoref .econum { font-size: 9px; color: #cfe0d0; }
+.ecoref .ecolabel {
+  position: absolute; left: 0; bottom: -14px;
+  font-size: 9px; color: rgba(200, 220, 200, 0.75); white-space: nowrap;
 }

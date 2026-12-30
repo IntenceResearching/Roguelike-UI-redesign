@@ -25,221 +25,123 @@ function RoguiPresetFor(widthUnits, requested)
     return 'minimal'
 end
 
---- Plan the grid.
+--- Plan the strip.
+---
+--- Two hard rules, both taken from the stock eco panel (measured on a 1366x768
+--- screenshot: 395x57 units, two rows of ~28):
+---
+---   * the strip is never wider than the eco panel;
+---   * a row is never taller than an eco row.
+---
+--- Rows are the player's choice (1..4); the row count only decides how many
+--- cells fit, never how big a cell is.
+---
 --- input = {
----   widthUnits, heightUnits, preset, dock,
----   cellW, cellH, gapX, gapY, groupGap, padding, headerH,
----   totalCells, groupCount,
+---   widthUnits, heightUnits, totalCells, rows,
+---   cellW, cellH, gapX, gapY, padding, headerH, minWidth, hintH,
+---   maxWidthUnits (eco width), maxRows,
 --- }
 function RoguiPlan(input)
-    local preset = RoguiPresetFor(input.widthUnits, input.preset)
-    local padding = input.padding or 8
-    local cellW = input.cellW or 46
-    local cellH = input.cellH or 50
-    local gapX = input.gapX or 4
-    local gapY = input.gapY or 4
-    -- Three rows only belong on a big screen: on a netbook they turn the sheet
-    -- into a wall that covers the map.
-    local rowsAllowed = maxRows[preset] or 1
-    -- Three rows only belong on a 1920x1080 or bigger screen with the wide
-    -- preset explicitly chosen; everywhere else the sheet stays at two rows.
-    if preset == 'wide' and ((input.widthUnits or 0) < 1900 or (input.heightUnits or 0) < 1000) then
-        rowsAllowed = 2
-    end
-    if preset == 'wide' and (input.widthUnits or 0) < 1920 then rowsAllowed = 2 end
-
-    -- Docked to the left or right edge the strip is narrower on purpose: it
-    -- must not eat the map when the player keeps it there.
-    local percent = 1
-    if input.dock == 'left' or input.dock == 'right' then percent = 0.55 end
-
-    local available = floor((input.widthUnits - padding * 2) * percent)
-    -- A cap per preset keeps the sheet from becoming a full-width wall of
-    -- cells: the wide preset may use 64 percent of the screen, the compact one
-    -- 78 percent, the minimal one 90 percent.
-    local fraction = 0.52
-    if preset == 'compact' then fraction = 0.56 elseif preset == 'minimal' then fraction = 0.6 end
-    local capped = floor(input.widthUnits * fraction)
-    if available > capped then available = capped end
-    if available < cellW + padding * 2 then available = cellW + padding * 2 end
-
-    local columns = floor((available + gapX) / (cellW + gapX))
-    if columns < 1 then columns = 1 end
-    local maxColumns = floor((input.widthUnits - padding * 2 + gapX) / (cellW + gapX))
-    if columns > maxColumns then columns = maxColumns end
-    -- The sheet is a strip, not a wall: never more than a dozen cells across,
-    -- even on a 4K monitor, and the extra stats go to the next page.
-    if input.maxColumns and columns > input.maxColumns then columns = input.maxColumns end
-
-    local rows = rowsAllowed
-    local capacity = columns * rows
+    local padding = input.padding or 4
+    local headerH = input.headerH or 18
+    local hintH = input.hintH or 22
     local total = input.totalCells or 0
-    if capacity > total and total > 0 then
-        local needed = floor((total + columns - 1) / columns)
-        if needed < 1 then needed = 1 end
-        if needed < rows then rows = needed end
-        capacity = columns * rows
-    end
+    local widthUnits = input.widthUnits or 1920
+    local preset = RoguiPresetFor(widthUnits, input.preset)
+    local dock = input.dock or 'top'
+    local maxWidth = input.maxWidthUnits or 395
 
-    local pageCount = 1
-    if capacity > 0 and total > capacity then
-        pageCount = floor((total + capacity - 1) / capacity)
-    end
-
-    local railH = input.railH or 15
-    -- Category rails are opt-in: the 2 px accent bar on every cell already
-    -- carries the category colour, and a rail row costs 17 units of height that
-    -- a 768-tall screen does not have to spare.
-    local showRail = input.rails
-    if showRail == nil then showRail = false end
-    local railOffset = 0
-    if showRail then railOffset = railH + 2 end
-    local headerH = input.headerH or 22
-    local hintH = input.hintH or 26
-
-    -- Nothing to show yet: a narrow header plus one line of text, not an empty
-    -- grid of dashes. The sheet grows only as stats are actually taken.
     if total == 0 then
         return {
-            preset = preset,
-            columns = 0,
-            rows = 0,
-            capacity = 0,
-            pageCount = 1,
+            preset = preset, columns = 0, rows = 0, capacity = 0, pageCount = 1,
+            cellW = 0, cellH = 0, iconSize = 0, iconOnly = false,
             width = input.minWidth or 220,
             height = padding * 2 + headerH + hintH,
-            padding = padding,
-            cellW = cellW,
-            cellH = cellH,
-            gapX = gapX,
-            gapY = gapY,
-            headerH = headerH,
-            railH = railH,
-            railOffset = railOffset,
-            showRail = false,
-            showHeader = false,
-            showValues = true,
-            dock = input.dock or 'top',
-            empty = true,
+            padding = padding, gapX = input.gapX or 1, headerH = headerH,
+            dock = dock, empty = true, showRail = false, hidden = 0, fits = true,
         }
     end
 
-    local width = padding * 2 + columns * cellW + (columns - 1) * gapX
-    local height = padding * 2 + headerH + railOffset
-        + rows * cellH + (rows - 1) * gapY
+    local cellW = input.cellW or 26
+    local cellH = input.cellH or 26
+    local gapX = input.gapX or 1
+    local gapY = input.gapY or 2
 
-    -- Height guard: the sheet never takes more than a third of the screen.
-    -- Dropping a row paginates instead of covering the map.
-    local limit = floor((input.heightUnits or 1080) * 0.26)
-    local guard = 0
-    while rows > 1 and height > limit and guard < 6 do
-        rows = rows - 1
+    -- Width: what the eco panel allows, priced in cells.
+    local maxRows = input.maxRows or 4
+    local rows = input.rows or 2
+    if rows < 1 then rows = 1 end
+    if rows > maxRows then rows = maxRows end
+    rows = floor(rows)
+
+    local columns = floor((maxWidth - padding * 2 + gapX) / (cellW + gapX))
+    if columns < 1 then columns = 1 end
+    local capacity = columns * rows
+    local width = padding * 2 + columns * cellW + (columns - 1) * gapX
+    -- A screen narrower than the eco panel: shrink the cells, never the rules.
+    if width > widthUnits then
+        columns = floor((widthUnits - padding * 2 + gapX) / (cellW + gapX))
+        if columns < 1 then columns = 1 end
         capacity = columns * rows
-        if total > capacity then
-            pageCount = floor((total + capacity - 1) / capacity)
-        else
-            pageCount = 1
-        end
-        height = padding * 2 + headerH + railOffset + rows * cellH + (rows - 1) * gapY
-        guard = guard + 1
+        width = padding * 2 + columns * cellW + (columns - 1) * gapX
     end
+
+    -- Icon + value have to share the cell without touching: 12 is the icon, 9
+    -- the number, the rest is the gap between them.
+    local iconSize = cellH - 12
+    if iconSize > 20 then iconSize = 20 end
+    if iconSize < 12 then iconSize = 12 end
+
+    local hidden = total - capacity
+    if hidden < 0 then hidden = 0 end
 
     return {
         preset = preset,
         columns = columns,
         rows = rows,
         capacity = capacity,
-        pageCount = pageCount,
-        width = width,
-        height = height,
-        padding = padding,
+        pageCount = 1,
         cellW = cellW,
         cellH = cellH,
+        iconSize = iconSize,
+        iconOnly = false,
+        width = width,
+        height = padding * 2 + headerH + rows * cellH + (rows - 1) * gapY,
+        padding = padding,
         gapX = gapX,
         gapY = gapY,
-        headerH = input.headerH or 22,
-        railH = railH,
-        railOffset = railOffset,
-        showRail = showRail,
-        showHeader = preset == 'wide',
-        showValues = true,
-        dock = input.dock or 'top',
+        headerH = headerH,
+        dock = dock,
+        showRail = false,
+        hidden = hidden,
+        fits = hidden == 0,
     }
 end
 
---- Arrange cells into a plan. Cells are given in catalogue order (category
---- major) and must not be split across a page break inside one category when
---- that can be avoided. Returns { {index=, slot=, row=, column=, x=, y=}, ... }
---- plus the page each cell belongs to.
+--- Arrange cells into the strip: left to right, row by row, no pages. Cells
+--- past the capacity are simply not placed - the header says how many are
+--- missing and one more row shows them.
 function RoguiArrangeCells(plan, cells)
     local placed = {}
-    local slot = 0
-    local row = 0
-    local column = 0
-    local page = 0
     local i
-    local groupStart = true
-    local groupRemaining = 0
-    local previousCategory = false
-    local capacity = plan.capacity
-
-    local function nextSlot()
-        if column >= plan.columns then
-            column = 0
-            row = row + 1
-        end
-        if row >= plan.rows then
-            row = 0
-            column = 0
-            page = page + 1
-        end
-    end
-
     for i = 1, table.getn(cells) do
+        if plan.capacity > 0 and i > plan.capacity then break end
         local cell = cells[i]
-        if previousCategory ~= cell.category then
-            -- Start a new category on its own line unless the rest of the
-            -- current line can hold at least two of its cells.
-            groupRemaining = 0
-            local j
-            for j = i, table.getn(cells) do
-                if cells[j].category == cell.category then
-                    groupRemaining = groupRemaining + 1
-                else
-                    break
-                end
-            end
-            local free = plan.columns - column
-            if column > 0 and free < 2 and groupRemaining > free then
-                column = 0
-                row = row + 1
-                if row >= plan.rows then
-                    row = 0
-                    column = 0
-                    page = page + 1
-                end
-            end
-            previousCategory = cell.category
-            groupStart = true
-        end
-
-        nextSlot()
-        slot = slot + 1
-        placed[slot] = {
+        local slot = i - 1
+        local row = floor(slot / plan.columns)
+        local column = slot - row * plan.columns
+        placed[i] = {
             index = i,
             id = cell.id,
             category = cell.category,
-            page = page,
+            page = 0,
             row = row,
             column = column,
             x = plan.padding + column * (plan.cellW + plan.gapX),
-            y = plan.padding + plan.headerH + plan.railOffset + row * (plan.cellH + plan.gapY),
-            groupStart = groupStart,
+            y = plan.padding + plan.headerH + row * (plan.cellH + plan.gapY),
+            groupStart = i == 1 or cells[i - 1].category ~= cell.category,
         }
-        groupStart = false
-        column = column + 1
     end
-
     return placed
 end
 

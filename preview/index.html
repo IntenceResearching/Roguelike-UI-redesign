@@ -66,10 +66,13 @@
         <input type="range" id="pickCount" min="0" max="49" step="1" value="12">
         <output id="pickCountOut">12</output>
       </label>
-      <label class="row check">
-        <input type="checkbox" id="showZeros">
-        <span>Показывать нулевые статы</span>
-      </label>
+      <h2>Ряды (в габарите эко-панели)</h2>
+      <div class="seg" id="rownum">
+        <button data-v="1">1</button>
+        <button data-v="2" class="on">2</button>
+        <button data-v="3">3</button>
+        <button data-v="4">4</button>
+      </div>
       <label class="row check">
         <input type="checkbox" id="attach" checked>
         <span>Привязать к панели мода</span>
@@ -109,6 +112,7 @@
         <dt>Ячеек / страниц</dt><dd id="stCells">—</dd>
         <dt>Размер листа</dt><dd id="stSize">—</dd>
         <dt>Привязка</dt><dd id="stAttach">—</dd>
+        <dt>Не влезло</dt><dd id="stHidden">—</dd>
         <dt>Доля экрана</dt><dd id="stShare">—</dd>
         <dt>Панель</dt><dd id="stVisible">—</dd>
         <dt>Карты</dt><dd id="stCards">—</dd>
@@ -134,6 +138,11 @@
         </div>
         <div class="hud hud-orders">
           <div class="ordergrid" id="orderGrid"></div>
+        </div>
+        <div class="ecoref" id="ecoref">
+          <div class="ecorow"><span class="ecoicon mass"></span><span class="ecobar mass"></span><span class="econum">7.8k</span></div>
+          <div class="ecorow"><span class="ecoicon energy"></span><span class="ecobar energy"></span><span class="econum">140k</span></div>
+          <div class="ecolabel">эко 395×57 — потолок</div>
         </div>
         <div class="modslot" id="modslot"><span>слот панели мода — 252×700</span></div>
         <div class="cinema top"></div>

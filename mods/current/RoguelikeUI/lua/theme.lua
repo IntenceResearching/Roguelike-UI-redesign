@@ -7,7 +7,10 @@ local colors = {
     -- A plate, not a slab: the fill is a scrim over the map rather than a solid
     -- box, and cells carry no background of their own (see cellNone) - only the
     -- 2 px category bar, the icon and the number.
-    panel        = 'de111922',
+    -- Transparency follows the eco panel: it is a scrim, not a plate. The stock
+    -- eco plate reads about a third of the terrain through it, so anything
+    -- heavier looks like a foreign window.
+    panel        = '6b0f151d',
     panelEdge    = 'ff243544',
     header       = 'a81b2634',
     headerText   = 'ffdbe7ef',
@@ -73,22 +76,31 @@ local metrics = {
     -- A strip, not a slab. 36x38 with a 17 px icon still leaves a comfortable
     -- click target per stat (the game's own buttons are around 30 units) while
     -- twelve cells fit in 488 units - a quarter of a 1920 screen.
-    cellW        = 36,
-    cellH        = 38,
-    gapX         = 4,
-    gapY         = 3,
-    groupGap     = 7,
-    padding      = 6,
-    headerH      = 20,
+    -- The strip: one row for the whole catalogue, cell width computed from the
+    -- screen (RoguiPlan), so 49 cells fit a 1366 screen at ~25 units each.
+    -- Measured on the player's 1366x768 screenshot: the stock eco panel is
+    -- 395x57 units with two rows of ~28. That is the ceiling for this mod - the
+    -- strip is never wider than the eco panel and a row is never taller than an
+    -- eco row.
+    ecoWidth     = 395,
+    ecoHeight    = 57,
+    ecoRowH      = 28,
+    cellW        = 26,
+    cellH        = 26,
+    gapX         = 1,
+    gapY         = 2,
+    groupGap     = 4,
+    padding      = 4,
+    headerH      = 18,
     railH        = 14,
     hintH        = 22,
     iconSize     = 17,
-    iconTop      = 3,
-    valueTop     = 21,
-    valueSize    = 10,
-    -- Hard bound on how wide the sheet may get, whatever the monitor: twelve
-    -- cells is 488 design units, a quarter of a 1920-wide screen.
-    maxColumns   = 12,
+    iconTop      = 1,
+    valueTop     = 17,
+    valueSize    = 9,
+    minCellW     = 18,
+    maxCellW     = 32,
+    maxRows      = 4,
     titleSize    = 12,
     smallSize    = 10,
     minWidth     = 220,
