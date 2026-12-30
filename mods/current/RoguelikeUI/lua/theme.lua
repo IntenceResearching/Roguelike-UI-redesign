@@ -27,6 +27,8 @@ local colors = {
     card         = 'f2182029',
     cardEdge     = 'ff33465a',
     cardHover    = 'f2212e3c',
+    tabFill      = 'f01a2230',
+    tabHover     = 'f0242f40',
     shadow       = 'a0000000',
     demoBadge    = 'ffffc95c',
 }
@@ -74,6 +76,11 @@ local metrics = {
     maxRowsWide  = 3,
     maxRowsCompact = 2,
     maxRowsMinimal = 1,
+    -- Edge tab: the little arrow strip on the screen border that hides the
+    -- whole panel, the way the stock UI does it.
+    tabW         = 26,
+    tabH         = 14,
+    tabIcon      = 12,
     cardW        = 168,
     cardH        = 236,
     cardLines    = 6,

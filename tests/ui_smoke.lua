@@ -472,6 +472,9 @@ eq(sane.preset, 'auto', 'unknown preset falls back to auto')
 eq(sane.page, 0, 'negative page is repaired')
 eq(sane.dock, 'left', 'known dock value is kept')
 eq(sane.hideMode, 'follow_ui', 'unknown hide mode falls back to following the game UI')
+eq(sane.tabHidden, false, 'a fresh profile starts with the panel open')
+eq(prefs.RoguiSanitize({ tabHidden = true }).tabHidden, true, 'the tab state survives a profile round trip')
+eq(prefs.RoguiSanitize({ tabHidden = 'nonsense' }).tabHidden, false, 'a broken tab state is repaired')
 
 -- provider
 local demo = provider.RoguiDemoPayload()
@@ -606,6 +609,43 @@ ok(visibleIcons >= 14 and visibleIcons <= 24, 'only the current page of cells is
 rootFrame.Width:Set(1920)
 rootFrame.Height:Set(1080)
 ui.RoguiRender()
+
+-- the edge tab: the stock-UI way of hiding a panel behind a little arrow
+eq(ui.RoguiState().tabHidden, false, 'the panel starts open, not tabbed away')
+eq(ui.RoguiState().tabArrow, 'arrow-up', 'with a top dock the arrow points at the edge')
+eq(ui.RoguiToggleTab(), true, 'clicking the tab hides the panel')
+eq(ui.RoguiState().visible, false, 'the panel is off screen while tabbed away')
+eq(ui.RoguiState().tabHidden, true, 'the tab remembers the hidden state')
+eq(ui.RoguiState().tabArrow, 'arrow-down', 'the arrow flips to point back into the screen')
+eq(ui.RoguiState().tabAllowed, true, 'the tab itself stays on screen while the sheet is hidden')
+eq(ui.RoguiState().cells, 49, 'the cells still exist while hidden - nothing is destroyed')
+eq(ui.RoguiToggleTab(), false, 'clicking the tab again brings the panel back')
+eq(ui.RoguiState().visible, true, 'the panel is on screen again')
+eq(ui.RoguiState().tabArrow, 'arrow-up', 'the arrow flips back')
+-- the dock decides which edge the tab hangs on
+local keepsDock = provider.RoguiSource
+ok(keepsDock ~= nil, 'provider source is readable for diagnostics')
+
+-- the cards must still reach the player while the sheet is tabbed away
+ui.RoguiToggleTab()
+provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 3, offerSerial = 9, offer = {
+    { title = { us = 'Tabbed card', ru = 'Карта' }, category = 'land', rarity = 'rare',
+      lines = { { text = { us = '+5% land health', ru = '+5%' }, tone = 'good' } } },
+} })
+ui.RoguiUpdate(nil)
+eq(ui.RoguiState().offerVisible, true, 'a card offer appears even with the sheet tabbed away')
+eq(ui.RoguiState().visible, false, 'the sheet itself stays hidden while the offer is up')
+
+-- a cutscene takes both: the sheet, the tab and the cards
+ui.RoguiSetNIS('on')
+eq(ui.RoguiState().visible, false, 'the sheet is hidden in a cutscene')
+eq(ui.RoguiState().tabAllowed, false, 'the edge tab is hidden in a cutscene too')
+eq(ui.RoguiState().offerVisible, false, 'the cards are hidden in a cutscene')
+ui.RoguiSetNIS('off')
+eq(ui.RoguiState().tabAllowed, true, 'the edge tab comes back with the cutscene end')
+eq(ui.RoguiState().offerVisible, true, 'the offer resumes after the cutscene')
+ui.RoguiToggleTab()
+eq(ui.RoguiState().tabHidden, false, 'the tab brings the sheet back')
 
 -- game UI visibility
 ui.RoguiSetGameUIHidden(true)

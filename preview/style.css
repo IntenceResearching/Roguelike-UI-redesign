@@ -346,3 +346,20 @@ body {
 .cards .reroll:hover { background: rgba(87, 199, 217, 0.15); }
 .card .foot { margin-top: auto; font-size: 9px; color: var(--text-faint); }
 .card.queued { opacity: 0.4; filter: grayscale(0.6); }
+
+/* The edge tab: the stock-UI way of hiding a panel behind a little arrow. It
+   hangs on the screen border, not on the panel, so it is always findable. */
+.rogui-tab {
+  position: absolute;
+  display: none;
+  z-index: 30;
+  width: 26px; height: 14px;
+  background: rgba(20, 26, 34, 0.94);
+  border: 1px solid rgba(87, 199, 217, 0.5);
+  cursor: pointer;
+  align-items: center; justify-content: center;
+}
+.rogui-tab.shown { display: flex; }
+.rogui-tab:hover { background: #242f40; }
+.rogui-tab img { width: 10px; height: 10px; opacity: 0.9; }
+.rogui-tab.vertical { width: 14px; height: 26px; }

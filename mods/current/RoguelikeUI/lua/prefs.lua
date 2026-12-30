@@ -30,6 +30,9 @@ function RoguiDefaults()
         -- 'hide' takes over Roguelike Mode's own stat panel; 'show' hands it
         -- back for the players who want its AutoPick and Reset Picks controls.
         originalPanel = 'hide',
+        -- Hidden by the edge tab, not by the game UI: the player asked for a
+        -- clear map and expects the little arrow to bring the panel back.
+        tabHidden = false,
     }
 end
 
@@ -55,6 +58,7 @@ function RoguiSanitize(stored)
     if stored.showZeros == true or stored.showZeros == false then config.showZeros = stored.showZeros end
     if stored.collapsed == true or stored.collapsed == false then config.collapsed = stored.collapsed end
     if stored.pinned == true or stored.pinned == false then config.pinned = stored.pinned end
+    if stored.tabHidden == true or stored.tabHidden == false then config.tabHidden = stored.tabHidden end
     if type(stored.page) == 'number' and stored.page >= 0 then config.page = math.floor(stored.page) end
     if type(stored.x) == 'number' then config.x = stored.x end
     if type(stored.y) == 'number' then config.y = stored.y end

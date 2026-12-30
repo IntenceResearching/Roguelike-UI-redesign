@@ -31,6 +31,7 @@ local S = {
     panel = false, cells = {}, rails = {}, cards = {}, cardCells = {},
     config = false, plan = false, payload = false, source = 'none',
     visible = true, gameUIHidden = false, nis = false, collapsed = false,
+    tabHidden = false, tab = false,
     hovering = false, lastChange = 0, clock = 0, tick = 0,
     pageCount = 1, page = 0, offerVisible = false, offerPending = false, offerSerial = false,
     depth = 10, language = 'us', ready = false, lastRender = -1, failures = 0,
@@ -158,6 +159,9 @@ end
 local function EffectiveVisible()
     if S.destroyed then return false end
     if S.nis then return false end
+    -- The edge tab is a player switch of its own: it hides the panel without
+    -- touching the HUD rules, and the same tab brings it back.
+    if S.tabHidden then return false end
     if S.config.hideMode == 'always' then return true end
     if S.gameUIHidden then return false end
     if S.config.hideMode == 'follow_ui' then return true end
@@ -169,13 +173,27 @@ local function EffectiveVisible()
     return false
 end
 
+--- Are the things that are not the sheet itself allowed on screen: the edge
+--- tab and the card offer? They follow the cutscene and the "hide with the game
+--- UI" rule, but not the idle fade and not the tab switch - otherwise hiding the
+--- sheet would also hide the way back and the cards the player has to answer.
+local function OverlayAllowed()
+    if S.destroyed then return false end
+    if S.nis then return false end
+    if S.config.hideMode == 'always' then return true end
+    return not S.gameUIHidden
+end
+
 local function ApplyVisibility()
     local visible = EffectiveVisible()
-    if visible == S.visible and S.applied then return end
+    local tabAllowed = OverlayAllowed()
+    if visible == S.visible and tabAllowed == S.tabAllowed and S.applied then return end
     S.visible = visible
+    S.tabAllowed = tabAllowed
     S.applied = true
     if not visible and S.Tooltip then S.Tooltip.DestroyMouseoverDisplay() end
     if S.panel then TreeVisible(S.panel, visible) end
+    if S.tab then TreeVisible(S.tab, tabAllowed) end
 end
 
 -- ---------------------------------------------------------------- geometry
@@ -348,7 +366,7 @@ local function ShowOffer(payload)
         RenderCards(false, false)
         return
     end
-    if not EffectiveVisible() then
+    if not OverlayAllowed() then
         RenderCards(payload, false)
         return
     end
@@ -793,6 +811,142 @@ local function BuildSettings()
     TreeVisible(menu, false)
 end
 
+-- ---------------------------------------------------------------- edge tab
+
+--- The little arrow strip on the screen border. Stock FA panels hide behind one
+--- of these; ours hides the whole sheet, not just its body, and stays visible
+--- while the sheet is hidden so the way back is always there.
+local function BuildTab()
+    local frame = GetFrame(0)
+    local tab = S.Group(frame)
+    tab.Depth:Set(S.depth + 2)
+    tab:EnableHitTest()
+    S.Layout.SetDimensions(tab, sc(M('tabW')), sc(M('tabH')))
+    S.tab = tab
+
+    local bg = Panel(tab, color('tabFill'))
+    S.Layout.FillParent(bg, tab)
+    bg:EnableHitTest()
+    bg:UseAlphaHitTest(false)
+    bg.Depth:Set(S.depth + 2)
+    tab.bg = bg
+
+    -- The stripe points at the screen edge the tab hangs on.
+    local edge = Panel(tab, color('accent'))
+    edge:DisableHitTest()
+    edge.Depth:Set(S.depth + 3)
+    tab.edge = edge
+
+    tab.arrow = Icon(tab, 'arrow-up')
+    tab.arrow.Depth:Set(S.depth + 4)
+    S.Layout.SetDimensions(tab.arrow, sc(M('tabIcon')), sc(M('tabIcon')))
+
+    local function Click()
+        RoguiToggleTab()
+        return true
+    end
+    local function Hover(inside)
+        if S.tab and S.tab.bg then
+            S.tab.bg:SetSolidColor(color(inside and 'tabHover' or 'tabFill'))
+        end
+        if inside then
+            S.hovering = true
+            S.config.lastInteraction = S.clock
+        else
+            S.hovering = false
+        end
+    end
+
+    local function Handle(self, event)
+        local kind = event.Type
+        if kind == 'ButtonRelease' then
+            local modifiers = event.Modifiers
+            if modifiers and modifiers.Left then return Click() end
+            return false
+        elseif kind == 'MouseEnter' then
+            Hover(true)
+        elseif kind == 'MouseExit' then
+            Hover(false)
+        end
+        return false
+    end
+    tab.HandleEvent = Handle
+    bg.HandleEvent = Handle
+
+    TreeVisible(tab, false)
+end
+
+--- Place the tab on the screen edge of the current dock, and flip its arrow:
+--- pointing at the edge while the panel is open ("tuck it away"), pointing back
+--- into the screen while it is hidden ("bring it back").
+local function LayoutTab(panelX, panelY, panelW, panelH)
+    local tab = S.tab
+    if not tab then return end
+    local frame = GetFrame(0)
+    local dock = S.plan and S.plan.dock or 'top'
+    local long, short, icon = M('tabW'), M('tabH'), M('tabIcon')
+    local hiddenNow = S.tabHidden
+    local width, height, x, y, arrow, edgeW, edgeH, edgeX, edgeY
+
+    if dock == 'top' or dock == 'bottom' then
+        width, height = sc(long), sc(short)
+        x = panelX
+        if dock == 'top' then
+            y = frame.Top()
+            arrow = hiddenNow and 'arrow-down' or 'arrow-up'
+            edgeW, edgeH, edgeX, edgeY = width, sc(2), 0, 0
+        else
+            y = frame.Bottom() - height
+            arrow = hiddenNow and 'arrow-up' or 'arrow-down'
+            edgeW, edgeH, edgeX, edgeY = width, sc(2), 0, height - sc(2)
+        end
+    elseif dock == 'left' then
+        width, height = sc(short), sc(long)
+        y = panelY
+        x = frame.Left()
+        arrow = hiddenNow and 'arrow-right' or 'arrow-left'
+        edgeW, edgeH, edgeX, edgeY = sc(2), height, 0, 0
+    else
+        width, height = sc(short), sc(long)
+        y = panelY
+        x = frame.Right() - width
+        arrow = hiddenNow and 'arrow-left' or 'arrow-right'
+        edgeW, edgeH, edgeX, edgeY = sc(2), height, width - sc(2), 0
+    end
+
+    -- Keep the tab on screen even if the panel was dragged somewhere odd.
+    if x < frame.Left() then x = frame.Left() end
+    if y < frame.Top() then y = frame.Top() end
+    if x + width > frame.Right() then x = frame.Right() - width end
+    if y + height > frame.Bottom() then y = frame.Bottom() - height end
+
+    S.Layout.SetDimensions(tab, width, height)
+    tab.Left:Set(x)
+    tab.Top:Set(y)
+    tab.bg:SetSolidColor(color('tabFill'))
+    S.Layout.SetDimensions(tab.edge, edgeW, edgeH)
+    S.Layout.AtLeftTopIn(tab.edge, tab, edgeX, edgeY)
+    S.Layout.SetDimensions(tab.arrow, sc(icon), sc(icon))
+    S.Layout.AtLeftTopIn(tab.arrow, tab,
+        math.floor((width - sc(icon)) / 2), math.floor((height - sc(icon)) / 2))
+    if tab.arrowName ~= arrow then
+        tab.arrowName = arrow
+        tab.arrow:SetTexture(S.metadata.location .. '/textures/' .. arrow .. '.dds')
+    end
+end
+
+--- Hide or show the panel from the edge tab. Returns the new hidden state.
+function RoguiToggleTab()
+    S.tabHidden = not S.tabHidden
+    S.config.tabHidden = S.tabHidden
+    Save()
+    S.lastChange = S.clock
+    if not S.tabHidden and S.Tooltip then S.Tooltip.DestroyMouseoverDisplay() end
+    RoguiRender()
+    LOG('tab ' .. (S.tabHidden and 'hidden' or 'shown'))
+    return S.tabHidden
+end
+
 --- Create the panel. Called once from the gamemain hook.
 function Create(metadata)
     if S.panel or S.destroyed then return end
@@ -874,6 +1028,8 @@ function Create(metadata)
     bar.HandleEvent = bar.HandleEvent or Swallow
 
     BuildCards()
+    BuildTab()
+    S.tabHidden = S.config.tabHidden == true
 
     -- Per-frame tick: source refresh, idle fade, visibility.
     panel:SetNeedsFrameUpdate(true)
@@ -1033,6 +1189,8 @@ local function LayoutPanel()
 
     S.Layout.SetDimensions(S.settings, sc(250), sc(30 * table.getn(S.settingsRows) + 52))
     S.Layout.AtLeftTopIn(S.settings, panel, sc(plan.padding), sc(plan.headerH + 4))
+
+    if S.tab then LayoutTab(x, y, width, height) end
 end
 
 local function RenderCells()
@@ -1168,7 +1326,7 @@ function RoguiRender()
         if S.settings then TreeVisible(S.settings, S.settingsOpen) end
         S.applied = false
         ApplyVisibility()
-        if not S.nis and EffectiveVisible() then ShowOffer(S.payload) else RenderCards(false, false) end
+        if OverlayAllowed() then ShowOffer(S.payload) else RenderCards(false, false) end
     end)
     if not ok then
         S.failures = S.failures + 1
@@ -1198,6 +1356,9 @@ function RoguiState()
         nis = S.nis,
         gameUIHidden = S.gameUIHidden,
         collapsed = S.collapsed,
+        tabHidden = S.tabHidden,
+        tabAllowed = S.tabAllowed,
+        tabArrow = S.tab and S.tab.arrowName or nil,
         page = S.page,
         pageCount = S.pageCount,
         cells = table.getn(S.filtered or {}),

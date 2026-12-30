@@ -335,6 +335,14 @@ def draw(name):
         c.line(16, 32, 50, 32, 6, STEEL)
         c.line(32, 18, 48, 32, 6, STEEL)
         c.line(32, 46, 48, 32, 6, STEEL)
+    elif name == 'arrow-up':
+        c.line(32, 14, 32, 50, 6, STEEL)
+        c.line(18, 30, 32, 14, 6, STEEL)
+        c.line(46, 30, 32, 14, 6, STEEL)
+    elif name == 'arrow-down':
+        c.line(32, 14, 32, 50, 6, STEEL)
+        c.line(18, 34, 32, 50, 6, STEEL)
+        c.line(46, 34, 32, 50, 6, STEEL)
     elif name == 'close':
         c.line(18, 18, 46, 46, 6, STEEL)
         c.line(46, 18, 18, 46, 6, STEEL)
@@ -404,7 +412,7 @@ NAMES = [
     'cat_special', 'cat_acu',
     'vet', 'income', 'mass_total', 'shield_size', 'regen_flat', 'spawned', 'killline',
     'cat_shield', 'cat_regen',
-    'gear', 'pin', 'collapse', 'arrow-left', 'arrow-right', 'close',
+    'gear', 'pin', 'collapse', 'arrow-left', 'arrow-right', 'arrow-up', 'arrow-down', 'close',
 ]
 
 

@@ -91,6 +91,7 @@
     stats: Object.assign({}, DEMO_STATS),
     picks: 7,
     rerolls: 2,
+    tabHidden: false,
     originalPanel: 'hide',
     offerTaken: false,
     lastInteraction: 0,
@@ -108,6 +109,8 @@
     buttons: document.getElementById('buttons'),
     settings: document.getElementById('settings'),
     cards: document.getElementById('cards'),
+    tab: document.getElementById('tab'),
+    tabArrow: document.getElementById('tabArrow'),
     tip: document.getElementById('tip'),
     orderGrid: document.getElementById('orderGrid'),
   };
@@ -258,8 +261,17 @@
     return placed;
   }
 
+  // The edge tab and the cards follow the cutscene and the "hide with the UI"
+  // rule, but not the idle fade and not the tab switch.
+  function overlayAllowed() {
+    if (state.scenario === 'cutscene') return false;
+    if (state.hideMode === 'always') return true;
+    return state.scenario !== 'hidden';
+  }
+
   function effectiveVisible() {
     if (state.scenario === 'cutscene') return false;
+    if (state.tabHidden) return false;
     if (state.hideMode === 'always') return true;
     if (state.scenario === 'hidden') return false;
     if (state.hideMode === 'follow_ui') return true;
@@ -485,6 +497,7 @@
     const queued = state.scenario === 'cutscene';
     const show = state.offer && !state.offerTaken && panelVisible && !queued;
     els.cards.classList.toggle('shown', show);
+    els.tab.classList.toggle('shown', overlayAllowed());
     els.cards.innerHTML = '';
     if (state.offer && !state.offerTaken && state.rerolls > 0) {
       const chip = document.createElement('div');
@@ -561,11 +574,43 @@
     st('stSource', 'demo');
   }
 
+  // The tab hangs on the screen border, on the side the panel is docked to, and
+  // its arrow flips: at the edge to tuck the sheet away, back into the screen to
+  // bring it back.
+  function renderTab(x, y) {
+    const tab = els.tab;
+    const gameW = els.game.clientWidth;
+    const gameH = els.game.clientHeight;
+    const dock = state.dock;
+    const vertical = dock === 'left' || dock === 'right';
+    const tabW = vertical ? 14 : 26;
+    const tabH = vertical ? 26 : 14;
+    tab.classList.toggle('vertical', vertical);
+    let tx, ty, arrow;
+    if (dock === 'bottom') {
+      tx = x; ty = gameH - tabH;
+      arrow = state.tabHidden ? 'arrow-up' : 'arrow-down';
+    } else if (dock === 'left') {
+      tx = 0; ty = y;
+      arrow = state.tabHidden ? 'arrow-right' : 'arrow-left';
+    } else if (dock === 'right') {
+      tx = gameW - tabW; ty = y;
+      arrow = state.tabHidden ? 'arrow-left' : 'arrow-right';
+    } else {
+      tx = x; ty = 0;
+      arrow = state.tabHidden ? 'arrow-down' : 'arrow-up';
+    }
+    tab.style.left = Math.max(0, tx) + 'px';
+    tab.style.top = Math.max(0, ty) + 'px';
+    els.tabArrow.src = iconPath(arrow);
+  }
+
   function render() {
     const extra = renderPanel();
     const visible = effectiveVisible();
+    renderTab(parseFloat(els.panel.style.left) || 0, parseFloat(els.panel.style.top) || 0);
     renderHudState(visible, extra);
-    renderCards(visible);
+    renderCards(overlayAllowed());
   }
 
   // ------------------------------------------------------------ tooltip
@@ -721,6 +766,13 @@
   for (let i = 0; i < 20; i += 1) {
     els.orderGrid.appendChild(document.createElement('div'));
   }
+
+  // the edge tab hides and shows the sheet, exactly like the mod does
+  els.tab.addEventListener('click', () => {
+    state.tabHidden = !state.tabHidden;
+    state.lastInteraction = Date.now();
+    render();
+  });
 
   // idle fade keeps the panel alive when the mouse is over it
   els.panel.addEventListener('mouseenter', () => { state.hovering = true; });
