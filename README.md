@@ -23,6 +23,8 @@ mods/current/RoguelikeUI/     сам мод (устанавливается це
   lua/provider.lua            источники: Sync.RLX через бридж / Push / автообнаружение / демо
   lua/bridge.lua              разбор Sync.RLX, RLX_Pick / RLX_Reroll, замена панелей оригинала
   textures/*.dds              38 иконок 32×32 A8R8G8B8
+reference/roguelikemode-v32-ui/  НЕТРОНУТЫЕ копии UI-части оригинала (автор Nuggets)
+                             + MANIFEST.txt (sha256 каждого файла)
 preview/                      интерактивный макет (HTML/JS, ничего не устанавливает)
 tools/                        генератор иконок, экспорт каталога, стражи Lua 5.0
 tests/                        mock-MAUI смоук-тест + раннер
@@ -66,7 +68,14 @@ python3 tools/export_catalog.py   # lua/catalog.lua -> preview/catalog.js
 | `docs/DESIGN.md` | требование из переписки → чем закрыто, анатомия ячейки, пресеты, скрытие, карты |
 | `docs/INTEGRATION.md` | схема `Sync.RLX`, что делает бридж, двойной UI и его решения, риски |
 | `docs/ENGINE-NOTES.md` | правила движка (по ENGINE-RULES из PlatoonSquadGenerator) и сверка с исходниками `FAForever/fa` |
-| `docs/EVIDENCE.md` | что проверено mock-тестами, что обязательно проверить в игре |
+| `docs/REFERENCE-UI.md` | принципы UI-части оригинала (панель, карты, кит), метрики и палитра, что оттуда стоит довести |
+| `docs/REQUIREMENTS.md` | сверка с условиями «UI» из переписки: пункт → статус → где → чем проверено |
+| `docs/EVIDENCE.md` | что проверено по исходнику и тестами, что обязательно проверить в игре |
 
-Лицензия: MIT, см. `mods/current/RoguelikeUI/LICENSE`. Хуки FAF/GPG сохраняют
-свои права. Автор мода: MacJoystick (power526).
+Лицензия: MIT на **наш** код, см. `mods/current/RoguelikeUI/LICENSE`. Хуки FAF/GPG
+сохраняют свои права.
+
+Код и текстуры Roguelike Mode — **собственность Nuggets**, файла лицензии в его
+архиве нет (значит права сохранены за автором). В `reference/` лежат только
+нетронутые копии для изучения, они не входят в сборку нашего мода; статус и
+правила — `reference/README.md`.

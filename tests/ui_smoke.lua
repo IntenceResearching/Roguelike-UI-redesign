@@ -571,6 +571,22 @@ rootFrame.Height:Set(720)
 ui.RoguiRender()
 local narrow = ui.RoguiState()
 eq(narrow.pageCount, 4, 'a 900 unit wide screen paginates 49 cells into four pages')
+
+-- the requested floor: a 1366x750 netbook screen, at 100 % and at 150 % UI scale
+local netbook = layout.RoguiPlan({
+    widthUnits = 1366, heightUnits = 750, preset = 'auto',
+    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 49,
+})
+eq(netbook.preset, 'compact', '1366x750 picks the compact preset')
+ok(netbook.height <= 750, 'the panel fits the 750 unit height')
+ok(netbook.width <= 1366, 'the panel fits the 1366 unit width')
+ok(netbook.rows <= 2, 'compact keeps two rows on a netbook')
+local netbookScaled = layout.RoguiPlan({
+    widthUnits = math.floor(1366 / 1.5), heightUnits = math.floor(750 / 1.5), preset = 'auto',
+    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 49,
+})
+ok(netbookScaled.width <= 911, 'at 150 percent UI scale the panel stays inside the design width')
+ok(netbookScaled.pageCount >= 1, 'at 150 percent UI scale the cells paginate')
 local visibleIcons = 0
 local _, control
 for _, control in ipairs(Mock.all) do
