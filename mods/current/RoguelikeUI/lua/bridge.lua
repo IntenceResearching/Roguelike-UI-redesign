@@ -473,11 +473,46 @@ end
 local statOriginal = { init = false, onStats = false, onTick = false }
 local offerOriginal = { onOffers = false }
 
+--- Hide the mod's own state panel (unless the player asked to keep it) and
+--- remember where it sits, so the sheet can take exactly that slot.
+local function takeSlot()
+    if state.wantsOriginal then
+        local root = state.originalRoot
+        if root then setTreeHidden(root, false) end
+        return
+    end
+    local root = state.originalRoot
+    if not root or not isAlive(root) then
+        root = findOriginalPanel()
+        if not root then return end
+        state.originalRoot = root
+        if not state.slotLogged then
+            state.slotLogged = true
+            log('mod panel found: the sheet will take its place')
+        end
+    end
+    setTreeHidden(root, true)
+    local ok, left = pcall(function() return root.Left() end)
+    if not ok then return end
+    local okT, top = pcall(function() return root.Top() end)
+    local okR, right = pcall(function() return root.Right() end)
+    local okB, bottom = pcall(function() return root.Bottom() end)
+    if okT and okR and okB then
+        state.rect = { left = left, top = top, right = right, bottom = bottom }
+    end
+end
+
+--- Where the mod's own panel sits on screen, in pixels: {left, top, right,
+--- bottom} or false. The sheet anchors itself to this rectangle.
+function PanelRect()
+    return state.rect or false
+end
+
 --- Replace the mod's panel builders with capture-only stubs. Nothing is written
 --- to disk; these are the module environments FAF already loaded.
 function Install(catalog)
     if catalog then state.catalog = catalog end
-    if state.installed then return true end
+    if state.installed then state.installCatalog = catalog or state.installCatalog; return true end
     local modules = originalModules()
     if not modules.stat then
         if not state.failureLogged then
@@ -493,50 +528,46 @@ function Install(catalog)
     end
 
     local stat = modules.stat
+    -- The mod keeps building its own panel: that is where the anchor, the size
+    -- and the show/hide life of the sheet come from. We wrap its handlers, let
+    -- them run, then tuck the panel's tree away and remember its rectangle.
     if type(stat.OnStats) == 'function' then
         statOriginal.onStats = stat.OnStats
         stat.OnStats = function(stats)
             if type(stats) == 'table' then state.stats = stats end
-            if state.wantsOriginal and statOriginal.onStats then
-                pcall(statOriginal.onStats, stats)
-            end
+            if statOriginal.onStats then pcall(statOriginal.onStats, stats) end
+            takeSlot()
         end
     end
     if type(stat.OnTick) == 'function' then
         statOriginal.onTick = stat.OnTick
         stat.OnTick = function(tick)
             if type(tick) == 'table' then state.tick = tick end
-            if state.wantsOriginal and statOriginal.onTick then
-                pcall(statOriginal.onTick, tick)
-            end
+            if statOriginal.onTick then pcall(statOriginal.onTick, tick) end
+            takeSlot()
         end
     end
     if type(stat.Init) == 'function' then
         statOriginal.init = stat.Init
         stat.Init = function()
-            if state.wantsOriginal and statOriginal.init then
-                pcall(statOriginal.init)
-            end
+            if statOriginal.init then pcall(statOriginal.init) end
+            takeSlot()
         end
     end
 
+    -- Cards are none of our business: the mod's offer window is left exactly as
+    -- it is, we only read the offers so the sheet can say how many are waiting.
     local offer = modules.offer
     if type(offer) == 'table' and type(offer.OnOffers) == 'function' then
         offerOriginal.onOffers = offer.OnOffers
         offer.OnOffers = function(offers)
             if type(offers) == 'table' then state.offers = offers end
-            if state.wantsOriginal and offerOriginal.onOffers then
-                pcall(offerOriginal.onOffers, offers)
-            else
-                -- The redesign draws the cards itself; keep the mod's window
-                -- out of the way instead of showing two offers.
-                pcall(offer.Hide)
-            end
+            if offerOriginal.onOffers then pcall(offerOriginal.onOffers, offers) end
         end
     end
 
     state.installed = true
-    log('bridge installed (stat panel taken over)')
+    log('bridge installed (the sheet takes the mod panel\'s slot, cards untouched)')
     return true
 end
 
@@ -568,23 +599,19 @@ end
 --- rebuilt it (its OnStats is stubbed, but a late Init can still slip through).
 function EnforceOriginal(clock)
     state.clock = clock or state.clock
-    if state.wantsOriginal then return false end
-    if clock - state.lastFind < 2 then return false end
+    if state.wantsOriginal then
+        takeSlot()
+        return false
+    end
+    -- Missing rect: look more often, the mod builds its panel on the first
+    -- stats beat. With a rect in hand, a cheap re-hide twice a second is enough.
+    local interval = 0.5
+    if state.rect then interval = 2 end
+    if clock - state.lastFind < interval then return false end
     state.lastFind = clock
-    local root = state.originalRoot
-    if root and isAlive(root) then
-        setTreeHidden(root, true)
-        return true
-    end
-    local found = findOriginalPanel()
-    if found then
-        state.originalRoot = found
-        setTreeHidden(found, true)
-        log('original panel hidden')
-        return true
-    end
-    state.originalRoot = false
-    return false
+    local before = state.rect
+    takeSlot()
+    return state.rect ~= before
 end
 
 --- Diagnostic line for the settings menu.

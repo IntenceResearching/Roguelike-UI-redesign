@@ -277,7 +277,16 @@ local function PanelGeometry()
         height = sc(plan.padding * 2 + plan.headerH)
     end
     local x, y
-    if S.config.x and S.config.y then
+    -- Attached: the sheet sits in the mod panel's own slot - same corner, same
+    -- top edge - and follows it when the mod repositions its panel. This is what
+    -- makes it the mod's UI rather than a second window on top of it.
+    local rect = S.bridgeRect
+    if S.config.attach ~= false and rect then
+        local frame = GetFrame(0)
+        local useRight = (rect.left + rect.right) > (frame.Left() + frame.Right())
+        if useRight then x = rect.right - width else x = rect.left end
+        y = rect.top
+    elseif S.config.x and S.config.y then
         x, y = sc(S.config.x), sc(S.config.y)
     else
         local offset = 8
@@ -308,6 +317,12 @@ end
 local function RenderCards(payload, visible)
     local title = S.cardTitle
     if not title then return end
+    -- Cards belong to the mod: no repaint, no duplicate window, no suppression.
+    if not S.config.ownCards then
+        TreeVisible(S.cardWindow, false)
+        S.offerVisible = false
+        return
+    end
     local offer = payload and payload.offer
     if not offer or S.nis or not visible then
         TreeVisible(S.cardWindow, false)
@@ -746,6 +761,11 @@ local function BuildHeader()
             drag.OnMove = function(dragger, x, y)
                 local nextX = originX + (x - mouseX)
                 local nextY = originY + (y - mouseY)
+                -- A drag is the player overriding the slot: stop following.
+                if S.config.attach then
+                    S.config.attach = false
+                    S.bridgeRect = false
+                end
                 S.config.x = S.Layout.InvScaleNumber(nextX)
                 S.config.y = S.Layout.InvScaleNumber(nextY)
                 S.panel.Left:Set(nextX)
@@ -771,6 +791,8 @@ local function BuildSettings()
         { key = 'hideMode', label = 'Hide', values = S.theme.RoguiEnums().hideModes },
         { key = 'showZeros', label = 'Show zero stats', values = { true, false } },
         { key = 'rails', label = 'Category rails', values = { false, true } },
+        { key = 'attach', label = 'Attach to mod panel', values = { true, false } },
+        { key = 'ownCards', label = 'Own cards', values = { false, true } },
         { key = 'source', label = 'Data', values = { 'auto', 'bridge', 'demo' } },
         { key = 'originalPanel', label = 'Mod panel', values = S.theme.RoguiEnums().originalPanels },
     }
@@ -1109,6 +1131,21 @@ function RoguiTick()
         end
         ApplyVisibility()
         S.provider.RoguiEnforceOriginal(S.clock)
+        local rect = false
+        if S.provider.RoguiPanelRect then
+            local rok, value = pcall(S.provider.RoguiPanelRect)
+            if rok and type(value) == 'table' then rect = value end
+        end
+        if rect ~= S.bridgeRect then
+            S.bridgeRect = rect
+            if rect and not S.slotLogged then
+                S.slotLogged = true
+                LOG('slot ' .. tostring(math.floor(rect.left)) .. ','
+                    .. tostring(math.floor(rect.top)) .. ' ' .. tostring(math.floor(rect.right - rect.left))
+                    .. 'x' .. tostring(math.floor(rect.bottom - rect.top)))
+            end
+            RoguiRender()
+        end
         ShowOffer(S.payload)
     end)
     if not ok then

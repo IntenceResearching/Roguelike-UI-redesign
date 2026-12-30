@@ -36,9 +36,9 @@ docs/                         DESIGN, INTEGRATION, ENGINE-NOTES, EVIDENCE
 ## Скачать
 
 Готовый архив: `releases/RoguelikeUI-1.zip` в этом репозитории (52 файла,
-53 КиБ). Внутри одна папка `roguelike_ui_redesign_3` — распаковать в
+53 КиБ). Внутри одна папка `roguelike_ui_redesign_4` — распаковать в
 `...\my games\Gas Powered Games\Supreme Commander Forged Alliance\mods\`,
-должно получиться `mods\roguelike_ui_redesign_3\mod_info.lua`.
+должно получиться `mods\roguelike_ui_redesign_4\mod_info.lua`.
 Происхождение и контрольная сумма — `releases/README.md`.
 
 Собрать самому: `python3 tools/make_archive.py` (архив кладётся в `dist/`,

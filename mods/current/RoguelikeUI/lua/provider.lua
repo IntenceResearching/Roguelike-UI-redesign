@@ -288,6 +288,16 @@ function RoguiBridgeStatus()
     return 'unknown'
 end
 
+--- The mod panel's slot on screen, in pixels, or false. The sheet anchors to
+--- this rectangle when 'Attach to mod panel' is on.
+function RoguiPanelRect()
+    local bridge = bridgeModule()
+    if not bridge or type(bridge.PanelRect) ~= 'function' then return false end
+    local ok, rect = pcall(bridge.PanelRect)
+    if ok and type(rect) == 'table' then return rect end
+    return false
+end
+
 --- Public API entry point for anything else that wants to feed the panel.
 function RoguiPush(payload)
     local adopted = adopt(payload, 'bridge')

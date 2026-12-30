@@ -30,6 +30,11 @@ function RoguiDefaults()
         x = nil,
         y = nil,
         source = 'auto',
+        -- The sheet sits on the mod's own panel: same corner, same anchor, and
+        -- it moves when the mod moves its panel. Only a drag breaks the tie.
+        attach = true,
+        -- Cards stay the mod's: the redesign does not repaint the offer window.
+        ownCards = false,
         -- 'hide' takes over Roguelike Mode's own stat panel; 'show' hands it
         -- back for the players who want its AutoPick and Reset Picks controls.
         originalPanel = 'hide',
@@ -63,6 +68,8 @@ function RoguiSanitize(stored)
     if stored.pinned == true or stored.pinned == false then config.pinned = stored.pinned end
     if stored.tabHidden == true or stored.tabHidden == false then config.tabHidden = stored.tabHidden end
     if stored.rails == true or stored.rails == false then config.rails = stored.rails end
+    if stored.attach == true or stored.attach == false then config.attach = stored.attach end
+    if stored.ownCards == true or stored.ownCards == false then config.ownCards = stored.ownCards end
     if type(stored.page) == 'number' and stored.page >= 0 then config.page = math.floor(stored.page) end
     if type(stored.x) == 'number' then config.x = stored.x end
     if type(stored.y) == 'number' then config.y = stored.y end

@@ -528,7 +528,7 @@ eq(payload.picks, 2, 'pushed picks survive normalisation')
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_3', version = 3 }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_4', version = 4 }
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')
@@ -581,7 +581,24 @@ provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 2, offerSerial = 7, 
       lines = { { text = { us = '+10% land health', ru = '+10%' }, tone = 'good' } } },
 } })
 ui.RoguiUpdate(nil)
-eq(ui.RoguiState().offerVisible, true, 'offer is visible before the cutscene')
+-- Cards are the mod's own window: the redesign only reads the offers.
+eq(ui.RoguiState().offerVisible, false, 'the mod cards are not repainted by default')
+eq(ui.RoguiSettings().ownCards, false, 'own cards are opt-in')
+eq(ui.RoguiSettings().attach, true, 'the sheet is attached to the mod panel by default')
+
+-- ... but the option is there for the players who want the restyle.
+ui.RoguiSettings().ownCards = true
+provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 2, offerSerial = 71, offer = {
+    { title = { us = 'Test card', ru = 'Тест' }, category = 'land', rarity = 'rare',
+      lines = { { text = { us = '+10% land health', ru = '+10%' }, tone = 'good' } } } } })
+ui.RoguiUpdate(nil)
+eq(ui.RoguiState().offerVisible, true, 'own cards draw the offer window when enabled')
+ui.RoguiSettings().ownCards = false
+provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 2, offerSerial = 72, offer = {
+    { title = { us = 'Test card', ru = 'Тест' }, category = 'land', rarity = 'rare',
+      lines = { { text = { us = '+10% land health', ru = '+10%' }, tone = 'good' } } } } })
+ui.RoguiUpdate(nil)
+eq(ui.RoguiState().offerVisible, false, 'and leave the window alone again when disabled')
 
 -- helpers to look at what is actually drawn
 local panelGroup = false
@@ -682,7 +699,7 @@ provider.RoguiPush({ stats = { land_health = 0.5 }, picks = 3, offerSerial = 9, 
       lines = { { text = { us = '+5% land health', ru = '+5%' }, tone = 'good' } } },
 } })
 ui.RoguiUpdate(nil)
-eq(ui.RoguiState().offerVisible, true, 'a card offer appears even with the sheet tabbed away')
+eq(ui.RoguiState().offerVisible, false, 'the sheet is tabbed away and the cards stay the mod\'s')
 eq(ui.RoguiState().visible, false, 'the sheet itself stays hidden while the offer is up')
 
 -- a cutscene takes both: the sheet, the tab and the cards
@@ -692,9 +709,39 @@ eq(ui.RoguiState().tabAllowed, false, 'the edge tab is hidden in a cutscene too'
 eq(ui.RoguiState().offerVisible, false, 'the cards are hidden in a cutscene')
 ui.RoguiSetNIS('off')
 eq(ui.RoguiState().tabAllowed, true, 'the edge tab comes back with the cutscene end')
-eq(ui.RoguiState().offerVisible, true, 'the offer resumes after the cutscene')
+eq(ui.RoguiState().offerVisible, false, 'our own offer window stays closed (cards are the mod\'s)')
 ui.RoguiToggleTab()
 eq(ui.RoguiState().tabHidden, false, 'the tab brings the sheet back')
+
+-- Attachment: the sheet takes the slot of the mod's own panel - same top edge,
+-- same outer edge - and follows it when the mod moves its panel. This is what
+-- makes it the mod's UI instead of a second window floating somewhere.
+provider.RoguiPanelRect = function()
+    return { left = 900, top = 140, right = 1250, bottom = 700 }
+end
+ui.RoguiTick()
+eq(panelGroup.Top(), 140, 'the sheet sits on the mod panel\'s top edge')
+eq(panelGroup.Right(), 1250, 'and on the same outer edge (the panel is right of centre)')
+local attachedLeft = panelGroup.Left()
+
+provider.RoguiPanelRect = function()
+    return { left = 60, top = 96, right = 300, bottom = 700 }
+end
+ui.RoguiTick()
+eq(panelGroup.Left(), 60, 'a panel on the left half anchors the sheet by its left edge')
+eq(panelGroup.Top(), 96, 'and follows the top edge again')
+
+-- A drag is the player overriding the slot: attachment switches itself off.
+ui.RoguiSettings().attach = false
+provider.RoguiPanelRect = function()
+    return { left = 900, top = 140, right = 1250, bottom = 700 }
+end
+ui.RoguiTick()
+ok(panelGroup.Left() ~= 60, 'with attachment off the sheet leaves the slot for its own dock')
+ui.RoguiSettings().attach = true
+ui.RoguiTick()
+eq(panelGroup.Left(), attachedLeft, 'and snaps back to the slot when attachment returns')
+provider.RoguiPanelRect = nil
 
 -- game UI visibility
 ui.RoguiSetGameUIHidden(true)

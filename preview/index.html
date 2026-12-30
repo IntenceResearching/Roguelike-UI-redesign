@@ -65,6 +65,14 @@
         <input type="checkbox" id="showZeros">
         <span>Показывать нулевые статы</span>
       </label>
+      <label class="row check">
+        <input type="checkbox" id="attach" checked>
+        <span>Привязать к панели мода</span>
+      </label>
+      <label class="row check">
+        <input type="checkbox" id="ownCards">
+        <span>Свои карты (мод рисует свои)</span>
+      </label>
     </section>
 
     <section>
@@ -95,6 +103,7 @@
         <dt>Колонки × строки</dt><dd id="stGrid">—</dd>
         <dt>Ячеек / страниц</dt><dd id="stCells">—</dd>
         <dt>Размер листа</dt><dd id="stSize">—</dd>
+        <dt>Привязка</dt><dd id="stAttach">—</dd>
         <dt>Доля экрана</dt><dd id="stShare">—</dd>
         <dt>Панель</dt><dd id="stVisible">—</dd>
         <dt>Карты</dt><dd id="stCards">—</dd>
@@ -121,6 +130,7 @@
         <div class="hud hud-orders">
           <div class="ordergrid" id="orderGrid"></div>
         </div>
+        <div class="modslot" id="modslot"><span>слот панели мода — 252×700</span></div>
         <div class="cinema top"></div>
         <div class="cinema bottom"></div>
 

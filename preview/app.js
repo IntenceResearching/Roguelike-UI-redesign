@@ -99,6 +99,8 @@
     rerolls: 2,
     tabHidden: false,
     originalPanel: 'hide',
+    attach: true,
+    ownCards: false,
     offerTaken: false,
     lastInteraction: 0,
     hovering: false,
@@ -339,6 +341,16 @@
     return btn;
   }
 
+  // Where Roguelike Mode puts its own stat panel: a 252x700 column against the
+  // right edge, under the game's top bar (the mod's own metrics).
+  function modSlot(gameW, gameH, k) {
+    const slotW = Math.min(252 * k, gameW * 0.5);
+    const slotH = Math.min(700 * k, gameH - 120 * k);
+    const top = Math.max(60 * k, 132 * k);
+    const left = gameW - slotW - 8 * k;
+    return { left, top, right: left + slotW, bottom: top + slotH };
+  }
+
   function renderPanel() {
     const plan = planGrid();
     state.pageCount = plan.pageCount;
@@ -358,7 +370,13 @@
     const gameW = els.game.clientWidth;
     const gameH = els.game.clientHeight;
     let x, y;
-    if (state.x !== null && state.y !== null) {
+    const slot = modSlot(gameW, gameH, k);
+    if (state.attach) {
+      // The mod's own panel keeps its 252x700 column on the right; the sheet
+      // takes that slot: same top edge, same outer edge.
+      x = Math.max(0, slot.right - width);
+      y = Math.max(0, slot.top);
+    } else if (state.x !== null && state.y !== null) {
       x = state.x * k;
       y = state.y * k;
     } else if (state.dock === 'bottom') {
@@ -380,6 +398,14 @@
     y = Math.max(0, Math.min(y, gameH - height));
     panel.style.left = x + 'px';
     panel.style.top = y + 'px';
+    const slotEl = document.getElementById('modslot');
+    if (slotEl) {
+      slotEl.style.left = slot.left + 'px';
+      slotEl.style.top = slot.top + 'px';
+      slotEl.style.width = (slot.right - slot.left) + 'px';
+      slotEl.style.height = (slot.bottom - slot.top) + 'px';
+      slotEl.style.display = state.attach ? 'block' : 'none';
+    }
 
     // header
     els.picks.textContent = 'PICKS ' + state.picks;
@@ -610,6 +636,7 @@
     st('stCells', extra.plan.cells.length + ' / ' + extra.plan.pageCount);
     // Design units, not the mock's stage pixels: this is what the game gets.
     st('stSize', extra.plan.width + ' × ' + extra.plan.height + ' ед.');
+    st('stAttach', state.attach ? 'к панели мода' : 'свободно');
     st('stShare', Math.round((extra.plan.width / extra.plan.designWidth) * 100) + ' % × '
       + Math.round((extra.plan.height / (extra.plan.designHeight || 1080)) * 100) + ' %');
     st('stVisible', panelVisible ? (state.collapsed ? 'свёрнута' : 'показана') : (state.scenario === 'cutscene' ? 'скрыта катсценой' : 'скрыта'));
@@ -660,7 +687,12 @@
     const visible = effectiveVisible();
     renderTab(parseFloat(els.panel.style.left) || 0, parseFloat(els.panel.style.top) || 0);
     renderHudState(visible, extra);
-    renderCards(overlayAllowed());
+    // Cards are the mod's window now: the mock only paints them on request.
+    if (state.ownCards) {
+      renderCards(overlayAllowed());
+    } else {
+      els.cards.querySelectorAll('.card').forEach((card) => { card.style.display = 'none'; });
+    }
   }
 
   // ------------------------------------------------------------ tooltip
@@ -772,6 +804,17 @@
   document.getElementById('showZeros').addEventListener('change', (event) => {
     state.showZeros = event.target.checked;
     state.page = 0;
+    render();
+  });
+
+  document.getElementById('attach').addEventListener('change', (event) => {
+    state.attach = event.target.checked;
+    if (state.attach) { state.x = null; state.y = null; }
+    render();
+  });
+
+  document.getElementById('ownCards').addEventListener('change', (event) => {
+    state.ownCards = event.target.checked;
     render();
   });
   document.getElementById('offer').addEventListener('change', (event) => {

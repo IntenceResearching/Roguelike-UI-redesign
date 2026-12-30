@@ -373,3 +373,20 @@ body {
   font-size: 11px;
   color: var(--text-dim, #8fa0ad);
 }
+
+/* The slot the mod's own stat panel occupies: the sheet anchors to it. */
+.modslot {
+  position: absolute;
+  border: 1px dashed rgba(150, 190, 220, 0.45);
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 3;
+}
+.modslot span {
+  position: absolute;
+  top: -16px;
+  left: 2px;
+  font-size: 9px;
+  color: rgba(170, 200, 225, 0.75);
+  white-space: nowrap;
+}
