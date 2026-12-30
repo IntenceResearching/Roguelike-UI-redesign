@@ -33,11 +33,22 @@ tests/                        mock-MAUI смоук-тест + раннер
 docs/                         DESIGN, INTEGRATION, ENGINE-NOTES, EVIDENCE
 ```
 
+## Скачать
+
+Готовый архив мода: [Releases](https://github.com/IntenceResearching/Roguelike-UI-redesign/releases)
+(`RoguelikeUI-<версия>.zip`, внутри одна папка `roguelike_ui_redesign_<версия>` —
+распаковать в `...\mods\`). Собрать самому: `python3 tools/make_archive.py`
+(архив кладётся в `dist/`, в git не попадает).
+
+В архив идёт только наш мод. Копии UI-файлов оригинала из `reference/` в него
+**не попадают** — они принадлежат Nuggets; скрипт сборки это проверяет.
+
 ## Быстрый старт
 
 ```bash
 python3 tests/run_tests.py        # страж Lua 5.0 + mock-MAUI (196 проверок)
 python3 tools/make_icons.py       # перегенерировать DDS и PNG-копии иконок
+python3 tools/make_archive.py     # собрать архив мода для установки
 python3 -m http.server --directory preview 8000   # посмотреть макет
 ```
 
