@@ -1,0 +1,670 @@
+/* Interactive mock of the Roguelike UI redesign.
+ *
+ * The layout maths below are a direct port of mods/current/RoguelikeUI/lua/layout.lua
+ * (preset selection, columns, rows, pagination, category-aware arrangement),
+ * and the cell vocabulary comes from catalog.js, which is generated from
+ * lua/catalog.lua. If the Lua and this mock ever disagree, the Lua is right.
+ */
+(function () {
+  'use strict';
+
+  const CAT = window.ROGUI_CATALOG;
+  const M = {
+    cellW: 46, cellH: 50, gapX: 4, gapY: 4,
+    padding: 8, headerH: 22, railH: 15, iconTop: 5, valueTop: 29,
+    cardW: 168, cardH: 200, cardGap: 6,
+  };
+
+  const DEMO_STATS = {
+    land_health: 0.35, land_damage: 0.12, land_rof: 0.06, land_range: 0.09,
+    land_projspeed: 0.15, land_splash: 0, land_speed: 0.05,
+    navy_health: 0.20, navy_damage: 0.10, navy_rof: 0, navy_range: 0.04,
+    navy_projspeed: 0, navy_splash: 0.07, navy_speed: -0.05,
+    air_health: 0.18, air_damage: 0, air_rof: 0.08, air_range: 0,
+    air_projspeed: 0.22, air_splash: 0, air_speed: -0.04,
+    structures_health: 0.45, structures_damage: 0, structures_rof: 0,
+    structures_range: 0.12, structures_splash: 0, structures_buildpower: 0.20,
+    drops_dropsize: 3, drops_dropinterval: 45,
+    economy_mass: 0.15, economy_energy: -0.06, economy_buildpower: 0.20,
+    special_regen: 0.08, special_shield: 0.10,
+    acu_health: 0.25, acu_damage: 0.10, acu_rof: 0, acu_range: 0.05,
+    acu_regen: 0, acu_buildpower: 0.15,
+  };
+
+  const OFFER = [
+    {
+      title: { ru: 'Усиленные плиты', us: 'Reinforced Plating' },
+      category: 'land', rarity: 'rare',
+      lines: [
+        { text: { ru: '+18% прочности земли', us: '+18% land health' }, tone: 'good' },
+        { text: { ru: '−6% скорости земли', us: '−6% land speed' }, tone: 'bad' },
+      ],
+    },
+    {
+      title: { ru: 'Учения заряжающих', us: 'Autoloader Drill' },
+      category: 'land', rarity: 'uncommon',
+      lines: [
+        { text: { ru: '+9% скорострельности земли', us: '+9% land rate of fire' }, tone: 'good' },
+      ],
+    },
+    {
+      title: { ru: 'Орбитальный склад', us: 'Orbital Cache' },
+      category: 'drops', rarity: 'legendary',
+      lines: [
+        { text: { ru: '+2 юнита за дроп', us: '+2 units per drop' }, tone: 'good' },
+        { text: { ru: '−10% прихода энергии', us: '−10% energy income' }, tone: 'bad' },
+      ],
+    },
+  ];
+
+  const LABELS = {
+    auto: 'авто', wide: 'широкая', compact: 'компакт', minimal: 'минимум',
+    top: 'сверху', bottom: 'снизу', left: 'слева', right: 'справа',
+    follow_ui: 'вместе с HUD', idle_fade: 'по простою', always: 'всегда',
+  };
+
+  const RARITY = {
+    common: '#b8c4cc', uncommon: '#79d68a', rare: '#64b5f6',
+    epic: '#c184f0', legendary: '#ffc95c',
+  };
+
+  const CAT_COLOR = {
+    land: '#9fd18a', navy: '#6fb8e8', air: '#b6a3ef', structures: '#d5c184',
+    drops: '#e2a06a', economy: '#7fd9c4', special: '#e08ac0', acu: '#8fb8ff',
+  };
+
+  const state = {
+    width: 1920, height: 1080, uiScale: 1.0,
+    preset: 'auto', dock: 'top', hideMode: 'follow_ui',
+    showZeros: true, scenario: 'none', offer: true, pinned: false, lang: 'ru',
+    page: 0, settingsOpen: false, collapsed: false,
+    x: null, y: null,
+    stats: Object.assign({}, DEMO_STATS),
+    picks: 7,
+    offerTaken: false,
+    lastInteraction: 0,
+    hovering: false,
+  };
+
+  const els = {
+    game: document.getElementById('game'),
+    monitor: document.getElementById('monitor'),
+    panel: document.getElementById('panel'),
+    head: document.getElementById('head'),
+    grid: document.getElementById('grid'),
+    picks: document.getElementById('picks'),
+    badge: document.getElementById('badge'),
+    buttons: document.getElementById('buttons'),
+    settings: document.getElementById('settings'),
+    cards: document.getElementById('cards'),
+    tip: document.getElementById('tip'),
+    orderGrid: document.getElementById('orderGrid'),
+  };
+
+  // ------------------------------------------------------------ helpers
+
+  const text = (pair) => (pair && (state.lang === 'ru' ? (pair.ru || pair.us) : (pair.us || pair.ru))) || '';
+  const categoryById = {};
+  CAT.categories.forEach((category) => { categoryById[category.id] = category; });
+
+  function formatValue(stat, value) {
+    if (value === undefined || value === null) return '?';
+    if (stat.kind === 'absolute') return String(value);
+    const rounded = Math.round(Math.abs(value) * 100);
+    const sign = value > 0 ? '+' : value < 0 ? '−' : '';
+    return sign + rounded + '%';
+  }
+
+  function tone(value) {
+    if (typeof value !== 'number') return 'unknown';
+    if (value > 0) return 'good';
+    if (value < 0) return 'bad';
+    return 'zero';
+  }
+
+  function presetFor(designWidth, requested) {
+    if (requested === 'wide' || requested === 'compact' || requested === 'minimal') return requested;
+    if (designWidth >= 1600) return 'wide';
+    if (designWidth >= 1100) return 'compact';
+    return 'minimal';
+  }
+
+  const MAX_ROWS = { wide: 3, compact: 2, minimal: 1 };
+
+  function planGrid() {
+    const designWidth = state.width / state.uiScale;
+    const preset = presetFor(designWidth, state.preset);
+    const rowsAllowed = MAX_ROWS[preset];
+    const narrow = state.dock === 'left' || state.dock === 'right';
+    const percent = narrow ? 0.55 : 1;
+    let available = Math.floor((designWidth - M.padding * 2) * percent);
+    const fraction = preset === 'compact' ? 0.78 : preset === 'minimal' ? 0.9 : 0.64;
+    const capped = Math.floor(designWidth * fraction);
+    if (available > capped) available = capped;
+    if (available < M.cellW + M.padding * 2) available = M.cellW + M.padding * 2;
+    let columns = Math.floor((available + M.gapX) / (M.cellW + M.gapX));
+    if (columns < 1) columns = 1;
+    const maxColumns = Math.floor((designWidth - M.padding * 2 + M.gapX) / (M.cellW + M.gapX));
+    if (columns > maxColumns) columns = maxColumns;
+
+    const cells = visibleStats();
+    let rows = rowsAllowed;
+    let capacity = columns * rows;
+    if (capacity > cells.length && cells.length > 0) {
+      const needed = Math.ceil(cells.length / columns);
+      if (needed < rows) rows = needed;
+      capacity = columns * rows;
+    }
+    const pageCount = capacity > 0 && cells.length > capacity ? Math.ceil(cells.length / capacity) : 1;
+    const showRail = preset !== 'minimal';
+    const railOffset = showRail ? M.railH + 2 : 0;
+    const width = M.padding * 2 + columns * M.cellW + (columns - 1) * M.gapX;
+    const height = M.padding * 2 + M.headerH + railOffset + rows * M.cellH + (rows - 1) * M.gapY;
+    return { preset, designWidth, columns, rows, capacity, pageCount, width, height, cells, showRail, railOffset };
+  }
+
+  function visibleStats() {
+    return CAT.stats.filter((stat) => {
+      if (state.showZeros) return true;
+      const value = state.stats[stat.id];
+      return value === undefined || value !== 0;
+    });
+  }
+
+  // same category-aware placement as RoguiArrangeCells
+  function arrange(plan) {
+    const placed = [];
+    let row = 0, column = 0, page = 0, previous = null, groupStart = true;
+    const cells = plan.cells;
+    for (let i = 0; i < cells.length; i += 1) {
+      const cell = cells[i];
+      if (previous !== cell.category) {
+        let remaining = 0;
+        for (let j = i; j < cells.length; j += 1) {
+          if (cells[j].category !== cell.category) break;
+          remaining += 1;
+        }
+        const free = plan.columns - column;
+        if (column > 0 && free < 2 && remaining > free) {
+          column = 0;
+          row += 1;
+          if (row >= plan.rows) { row = 0; column = 0; page += 1; }
+        }
+        previous = cell.category;
+        groupStart = true;
+      }
+      if (column >= plan.columns) { column = 0; row += 1; }
+      if (row >= plan.rows) { row = 0; column = 0; page += 1; }
+      placed.push({
+        cell, page, row, column, groupStart,
+        x: M.padding + column * (M.cellW + M.gapX),
+        y: M.padding + M.headerH + plan.railOffset + row * (M.cellH + M.gapY),
+      });
+      groupStart = false;
+      column += 1;
+    }
+    return placed;
+  }
+
+  function effectiveVisible() {
+    if (state.scenario === 'cutscene') return false;
+    if (state.hideMode === 'always') return true;
+    if (state.scenario === 'hidden') return false;
+    if (state.hideMode === 'follow_ui') return true;
+    if (state.pinned) return true;
+    if (state.hovering) return true;
+    return Date.now() - state.lastInteraction < 6000;
+  }
+
+  function pixelScale() {
+    const cssWidth = els.monitor.clientWidth || 800;
+    return (cssWidth / state.width) * state.uiScale;
+  }
+
+  // ------------------------------------------------------------ render
+
+  function iconPath(name) { return 'icons/' + name + '.png'; }
+
+  function button(icon, title, onClick, opts) {
+    const btn = document.createElement('button');
+    btn.title = title;
+    if (opts && opts.on) btn.classList.add('on');
+    const img = document.createElement('img');
+    img.src = iconPath(icon);
+    img.alt = title;
+    btn.appendChild(img);
+    btn.addEventListener('click', (event) => { event.stopPropagation(); onClick(); });
+    return btn;
+  }
+
+  function renderPanel() {
+    const plan = planGrid();
+    state.pageCount = plan.pageCount;
+    if (state.page >= plan.pageCount) state.page = plan.pageCount - 1;
+    if (state.page < 0) state.page = 0;
+
+    const k = pixelScale();
+    const panel = els.panel;
+    panel.classList.toggle('collapsed', state.collapsed);
+    const width = plan.width * k;
+    const height = (state.collapsed ? M.padding * 2 + M.headerH : plan.height) * k;
+    panel.style.width = width + 'px';
+    panel.style.height = height + 'px';
+    panel.style.fontSize = Math.max(9, 11 * k) + 'px';
+
+    // dock or parked position
+    const gameW = els.game.clientWidth;
+    const gameH = els.game.clientHeight;
+    let x, y;
+    if (state.x !== null && state.y !== null) {
+      x = state.x * k;
+      y = state.y * k;
+    } else if (state.dock === 'bottom') {
+      x = (gameW - width) / 2;
+      y = gameH - height - 8 * k;
+    } else if (state.dock === 'left') {
+      x = 8 * k;
+      y = (gameH - height) / 2;
+    } else if (state.dock === 'right') {
+      x = gameW - width - 8 * k;
+      y = (gameH - height) / 2;
+    } else {
+      const topBar = document.querySelector('.hud-top');
+      const barHeight = topBar ? topBar.getBoundingClientRect().height : 0;
+      x = (gameW - width) / 2;
+      y = Math.max(barHeight + 4, 30 * k);
+    }
+    x = Math.max(0, Math.min(x, gameW - width));
+    y = Math.max(0, Math.min(y, gameH - height));
+    panel.style.left = x + 'px';
+    panel.style.top = y + 'px';
+
+    // header
+    els.picks.textContent = 'PICKS ' + state.picks;
+    els.badge.textContent = 'DEMO FEED';
+    els.buttons.innerHTML = '';
+    if (plan.pageCount > 1) {
+      els.buttons.appendChild(button('arrow-left', 'Назад', () => { state.page = Math.max(0, state.page - 1); render(); }));
+      const label = document.createElement('span');
+      label.style.cssText = 'font-size:9px;color:#67798a;align-self:center;padding:0 2px';
+      label.textContent = (state.page + 1) + '/' + plan.pageCount;
+      els.buttons.appendChild(label);
+      els.buttons.appendChild(button('arrow-right', 'Вперёд', () => { state.page = Math.min(plan.pageCount - 1, state.page + 1); render(); }));
+    }
+    els.buttons.appendChild(button('pin', 'Закрепить', () => {
+      state.pinned = !state.pinned;
+      render();
+    }, { on: state.pinned }));
+    els.buttons.appendChild(button('collapse', 'Свернуть', () => {
+      state.collapsed = !state.collapsed;
+      state.settingsOpen = false;
+      render();
+    }, { on: state.collapsed }));
+    els.buttons.appendChild(button('gear', 'Настройки', () => {
+      state.settingsOpen = !state.settingsOpen;
+      render();
+    }, { on: state.settingsOpen }));
+
+    // the header is the only part of the panel laid out by the browser, so its
+    // height and the button size have to follow the same scale as the cells
+    els.head.style.height = M.headerH * k + 'px';
+    els.head.style.padding = '0 ' + M.padding * k + 'px';
+    els.head.style.fontSize = Math.max(8, 11 * k) + 'px';
+    els.buttons.querySelectorAll('button').forEach((btn) => {
+      btn.style.width = 18 * k + 'px';
+      btn.style.height = 18 * k + 'px';
+      const img = btn.querySelector('img');
+      if (img) { img.style.width = 14 * k + 'px'; img.style.height = 14 * k + 'px'; }
+    });
+
+    // settings menu
+    els.settings.innerHTML = '';
+    els.settings.classList.toggle('open', state.settingsOpen);
+    els.settings.style.left = M.padding * k + 'px';
+    els.settings.style.top = (M.headerH + 4) * k + 'px';
+    els.settings.style.width = 250 * k + 'px';
+    if (state.settingsOpen) {
+      const rows = [
+        ['Раскладка', LABELS[state.preset] || state.preset, () => cycle('preset', ['auto', 'wide', 'compact', 'minimal'])],
+        ['Причал', LABELS[state.dock] || state.dock, () => cycle('dock', ['top', 'bottom', 'left', 'right'])],
+        ['Скрытие', LABELS[state.hideMode] || state.hideMode, () => cycle('hideMode', ['follow_ui', 'idle_fade', 'always'])],
+        ['Нулевые статы', state.showZeros ? 'да' : 'нет', () => { state.showZeros = !state.showZeros; state.page = 0; render(); }],
+        ['Источник', 'demo', () => {}],
+      ];
+      rows.forEach((row) => {
+        const div = document.createElement('div');
+        div.className = 'srow';
+        div.innerHTML = '<span>' + row[0] + '</span><b>' + row[1] + '</b>';
+        div.addEventListener('click', row[2]);
+        els.settings.appendChild(div);
+      });
+      const reset = document.createElement('div');
+      reset.className = 'srow reset';
+      reset.textContent = 'Сбросить положение';
+      reset.addEventListener('click', () => { state.x = null; state.y = null; render(); });
+      els.settings.appendChild(reset);
+    }
+
+    // grid
+    els.grid.innerHTML = '';
+    els.grid.style.height = Math.max(0, (plan.height - M.headerH - M.padding)) * k + 'px';
+    const placed = arrange(plan);
+    let railCount = 0;
+    placed.forEach((slot) => {
+      if (slot.page !== state.page || state.collapsed) return;
+      const value = state.stats[slot.cell.id];
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      cell.style.left = slot.x * k + 'px';
+      cell.style.top = (slot.y - M.headerH) * k + 'px';
+      cell.style.width = M.cellW * k + 'px';
+      cell.style.height = M.cellH * k + 'px';
+
+      const accent = document.createElement('div');
+      accent.className = 'accent';
+      accent.style.background = CAT_COLOR[slot.cell.category];
+      cell.appendChild(accent);
+
+      const img = document.createElement('img');
+      img.src = iconPath(slot.cell.icon);
+      img.alt = text(slot.cell.name);
+      img.style.width = 22 * k + 'px';
+      img.style.height = 22 * k + 'px';
+      img.style.marginTop = (M.iconTop - 1) * k + 'px';
+      cell.appendChild(img);
+
+      const val = document.createElement('span');
+      val.className = 'value';
+      val.textContent = formatValue(slot.cell, value);
+      val.style.color = 'var(--' + tone(value) + ')';
+      val.style.fontSize = Math.max(7, 11 * k) + 'px';
+      val.style.bottom = Math.max(1, 3 * k) + 'px';
+      cell.appendChild(val);
+
+      cell.addEventListener('mouseenter', (event) => showTip(event, slot.cell, value));
+      cell.addEventListener('mousemove', moveTip);
+      cell.addEventListener('mouseleave', hideTip);
+      els.grid.appendChild(cell);
+
+      if (slot.groupStart && plan.preset !== 'minimal') {
+        const rail = document.createElement('div');
+        rail.className = 'rail';
+        rail.style.left = slot.x * k + 'px';
+        rail.style.top = (slot.y - M.headerH - M.railH - 2) * k + 'px';
+        rail.style.width = M.cellW * k + 'px';
+        rail.style.height = M.railH * k + 'px';
+        rail.style.fontSize = Math.max(7, 9 * k) + 'px';
+        const rimg = document.createElement('img');
+        rimg.src = iconPath(categoryById[slot.cell.category].icon);
+        rimg.style.width = 10 * k + 'px';
+        rimg.style.height = 10 * k + 'px';
+        rail.appendChild(rimg);
+        if (plan.preset === 'wide') {
+          const label = document.createElement('span');
+          label.textContent = text(categoryById[slot.cell.category].name);
+          rail.appendChild(label);
+        }
+        els.grid.appendChild(rail);
+        railCount += 1;
+      }
+    });
+
+    return { plan, placed, railCount };
+  }
+
+  function cycle(key, values) {
+    const index = values.indexOf(state[key]);
+    state[key] = values[(index + 1) % values.length];
+    if (key === 'preset' || key === 'dock' || key === 'hideMode') {
+      state.page = 0;
+      if (key === 'dock') { state.x = null; state.y = null; }
+    }
+    syncControls();
+    render();
+  }
+
+  function renderCards(panelVisible) {
+    const queued = state.scenario === 'cutscene';
+    const show = state.offer && !state.offerTaken && panelVisible && !queued;
+    els.cards.classList.toggle('shown', show);
+    els.cards.innerHTML = '';
+    if (!state.offer || state.offerTaken) return;
+    OFFER.forEach((card) => {
+      const el = document.createElement('div');
+      el.className = 'card' + (queued ? ' queued' : '');
+      el.style.borderColor = RARITY[card.rarity];
+      const edge = document.createElement('div');
+      edge.className = 'edge';
+      edge.style.background = RARITY[card.rarity];
+      el.appendChild(edge);
+
+      const meta = document.createElement('div');
+      meta.className = 'meta';
+      const cat = document.createElement('span');
+      cat.className = 'cat';
+      cat.textContent = text(categoryById[card.category].name);
+      cat.style.color = CAT_COLOR[card.category];
+      const rar = document.createElement('span');
+      rar.className = 'rar';
+      rar.textContent = card.rarity;
+      rar.style.color = RARITY[card.rarity];
+      meta.appendChild(cat);
+      meta.appendChild(rar);
+      el.appendChild(meta);
+
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = text(card.title);
+      el.appendChild(name);
+
+      card.lines.forEach((line) => {
+        const l = document.createElement('div');
+        l.className = 'line ' + line.tone;
+        l.textContent = text(line.text);
+        el.appendChild(l);
+      });
+
+      const foot = document.createElement('div');
+      foot.className = 'foot';
+      foot.textContent = queued ? 'ждёт конца катсцены' : 'клик — взять карту';
+      el.appendChild(foot);
+
+      if (!queued) {
+        el.addEventListener('click', () => {
+          state.offerTaken = true;
+          state.picks += 1;
+          state.lastInteraction = Date.now();
+          render();
+        });
+      }
+      els.cards.appendChild(el);
+    });
+  }
+
+  function renderHudState(panelVisible, extra) {
+    els.game.classList.toggle('cutscene', state.scenario === 'cutscene');
+    els.panel.classList.toggle('shown', panelVisible);
+    const st = (id, value) => { document.getElementById(id).textContent = value; };
+    st('stPreset', extra.plan.preset);
+    st('stGrid', extra.plan.columns + ' × ' + extra.plan.rows);
+    st('stCells', extra.plan.cells.length + ' / ' + extra.plan.pageCount);
+    st('stVisible', panelVisible ? (state.collapsed ? 'свёрнута' : 'показана') : (state.scenario === 'cutscene' ? 'скрыта катсценой' : 'скрыта'));
+    st('stCards', !state.offer ? 'нет предложения' : state.offerTaken ? 'выбрана' : state.scenario === 'cutscene' ? 'в очереди' : 'показаны');
+    st('stSource', 'demo');
+  }
+
+  function render() {
+    const extra = renderPanel();
+    const visible = effectiveVisible();
+    renderHudState(visible, extra);
+    renderCards(visible);
+  }
+
+  // ------------------------------------------------------------ tooltip
+
+  function showTip(event, stat, value) {
+    state.hovering = true;
+    state.lastInteraction = Date.now();
+    els.tip.innerHTML = '';
+    const title = document.createElement('div');
+    title.className = 'tip-title';
+    title.textContent = text(stat.name);
+    els.tip.appendChild(title);
+    const val = document.createElement('div');
+    val.className = 'tip-value';
+    val.textContent = 'сейчас: ' + formatValue(stat, value);
+    els.tip.appendChild(val);
+    const body = document.createElement('div');
+    body.textContent = text(stat.desc);
+    body.style.marginTop = '5px';
+    els.tip.appendChild(body);
+    els.tip.classList.add('show');
+    moveTip(event);
+    if (state.hideMode === 'idle_fade') render();
+  }
+
+  function moveTip(event) {
+    const rect = els.game.getBoundingClientRect();
+    const tipW = els.tip.offsetWidth || 300;
+    let x = event.clientX - rect.left + 14;
+    let y = event.clientY - rect.top + 16;
+    if (x + tipW > rect.width - 8) x = event.clientX - rect.left - tipW - 14;
+    if (y + els.tip.offsetHeight > rect.height - 8) y = rect.height - els.tip.offsetHeight - 8;
+    els.tip.style.left = Math.max(4, x) + 'px';
+    els.tip.style.top = Math.max(4, y) + 'px';
+  }
+
+  function hideTip() {
+    state.hovering = false;
+    els.tip.classList.remove('show');
+    if (state.hideMode === 'idle_fade') render();
+  }
+
+  // ------------------------------------------------------------ drag
+
+  (function enableDrag() {
+    let dragging = false;
+    let origin = null;
+    els.head.addEventListener('mousedown', (event) => {
+      if (event.button !== 0) return;
+      if (event.target.closest('button')) return;
+      const k = pixelScale();
+      dragging = true;
+      origin = {
+        mouseX: event.clientX,
+        mouseY: event.clientY,
+        x: parseFloat(els.panel.style.left) || 0,
+        y: parseFloat(els.panel.style.top) || 0,
+        k,
+      };
+      event.preventDefault();
+    });
+    window.addEventListener('mousemove', (event) => {
+      if (!dragging) return;
+      const dx = event.clientX - origin.mouseX;
+      const dy = event.clientY - origin.mouseY;
+      els.panel.style.left = origin.x + dx + 'px';
+      els.panel.style.top = origin.y + dy + 'px';
+      state.x = (origin.x + dx) / origin.k;
+      state.y = (origin.y + dy) / origin.k;
+      state.lastInteraction = Date.now();
+    });
+    window.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      render();
+    });
+  })();
+
+  // ------------------------------------------------------------ controls
+
+  function segment(id, key, parse) {
+    const group = document.getElementById(id);
+    group.addEventListener('click', (event) => {
+      const target = event.target.closest('button');
+      if (!target) return;
+      group.querySelectorAll('button').forEach((b) => b.classList.remove('on'));
+      target.classList.add('on');
+      state[key] = parse ? parse(target) : target.dataset.v;
+      if (key === 'scenario') {
+        state.lastInteraction = Date.now();
+      }
+      render();
+    });
+  }
+
+  segment('presets', 'preset');
+  segment('docks', 'dock');
+  segment('hideModes', 'hideMode');
+  segment('scenario', 'scenario');
+  segment('languages', 'lang');
+
+  document.getElementById('showZeros').addEventListener('change', (event) => {
+    state.showZeros = event.target.checked;
+    state.page = 0;
+    render();
+  });
+  document.getElementById('offer').addEventListener('change', (event) => {
+    state.offer = event.target.checked;
+    state.offerTaken = false;
+    render();
+  });
+  document.getElementById('pinned').addEventListener('change', (event) => {
+    state.pinned = event.target.checked;
+    render();
+  });
+  document.getElementById('uiScale').addEventListener('input', (event) => {
+    state.uiScale = +event.target.value / 100;
+    document.getElementById('uiScaleOut').textContent = event.target.value + '%';
+    state.page = 0;
+    render();
+  });
+
+  // resolution buttons carry the simulated monitor size
+  document.getElementById('resolutions').addEventListener('click', (event) => {
+    const target = event.target.closest('button');
+    if (!target) return;
+    state.width = +target.dataset.w;
+    state.height = +target.dataset.h;
+    els.monitor.style.aspectRatio = state.width + ' / ' + state.height;
+    state.x = null;
+    state.y = null;
+    state.page = 0;
+    render();
+  });
+
+  function syncControls() {
+    const mark = (id, value, key) => {
+      document.getElementById(id).querySelectorAll('button').forEach((b) => {
+        b.classList.toggle('on', b.dataset[key] === value);
+      });
+    };
+    mark('presets', state.preset, 'v');
+    mark('docks', state.dock, 'v');
+    mark('hideModes', state.hideMode, 'v');
+    mark('scenario', state.scenario, 'v');
+    mark('languages', state.lang, 'v');
+    document.getElementById('offer').checked = state.offer;
+    document.getElementById('pinned').checked = state.pinned;
+    document.getElementById('showZeros').checked = state.showZeros;
+  }
+
+  // faux order card grid
+  for (let i = 0; i < 20; i += 1) {
+    els.orderGrid.appendChild(document.createElement('div'));
+  }
+
+  // idle fade keeps the panel alive when the mouse is over it
+  els.panel.addEventListener('mouseenter', () => { state.hovering = true; });
+  els.panel.addEventListener('mouseleave', () => { state.hovering = false; });
+  els.panel.addEventListener('mousemove', () => { state.lastInteraction = Date.now(); });
+
+  setInterval(() => {
+    if (state.hideMode === 'idle_fade') render();
+  }, 1000);
+
+  window.addEventListener('resize', () => render());
+
+  render();
+  syncControls();
+})();

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roguelike UI Redesign — интерактивный макет</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="dot"></span>
+    <div>
+      <h1>Roguelike UI Redesign</h1>
+      <p>FAF · Roguelike Mode · макет панели статов и карт</p>
+    </div>
+  </div>
+  <div class="hint">Наведи курсор на ячейку · тащи панель за заголовок · шестерёнка открывает настройки</div>
+</header>
+
+<main class="layout">
+  <aside class="controls">
+    <section>
+      <h2>Монитор</h2>
+      <div class="seg" id="resolutions">
+        <button data-w="1366" data-h="768">1366×768</button>
+        <button data-w="1600" data-h="900">1600×900</button>
+        <button data-w="1920" data-h="1080" class="on">1920×1080</button>
+        <button data-w="2560" data-h="1440">2560×1440</button>
+      </div>
+      <label class="row">
+        <span>UI scale</span>
+        <input type="range" id="uiScale" min="100" max="175" step="5" value="100">
+        <output id="uiScaleOut">100%</output>
+      </label>
+    </section>
+
+    <section>
+      <h2>Раскладка</h2>
+      <div class="seg" id="presets">
+        <button data-v="auto" class="on">Авто</button>
+        <button data-v="wide">Широкая</button>
+        <button data-v="compact">Компакт</button>
+        <button data-v="minimal">Минимум</button>
+      </div>
+      <h2>Причал</h2>
+      <div class="seg" id="docks">
+        <button data-v="top" class="on">Сверху</button>
+        <button data-v="bottom">Снизу</button>
+        <button data-v="left">Слева</button>
+        <button data-v="right">Справа</button>
+      </div>
+      <h2>Скрытие</h2>
+      <div class="seg vert" id="hideModes">
+        <button data-v="follow_ui" class="on">Вместе с HUD</button>
+        <button data-v="idle_fade">По простою (eco-like)</button>
+        <button data-v="always">Всегда на экране</button>
+      </div>
+      <label class="row check">
+        <input type="checkbox" id="showZeros" checked>
+        <span>Показывать нулевые статы</span>
+      </label>
+    </section>
+
+    <section>
+      <h2>Сценарий</h2>
+      <div class="seg vert" id="scenario">
+        <button data-v="none" class="on">Обычная игра</button>
+        <button data-v="cutscene">Катсцена (NIS)</button>
+        <button data-v="hidden">HUD скрыт (HideGameUI)</button>
+      </div>
+      <label class="row check">
+        <input type="checkbox" id="offer" checked>
+        <span>Есть предложение карт</span>
+      </label>
+      <label class="row check">
+        <input type="checkbox" id="pinned">
+        <span>Панель закреплена (pin)</span>
+      </label>
+      <div class="seg" id="languages">
+        <button data-v="ru" class="on">RU</button>
+        <button data-v="us">EN</button>
+      </div>
+    </section>
+
+    <section class="status">
+      <h2>Состояние</h2>
+      <dl id="statusList">
+        <dt>Режим</dt><dd id="stPreset">—</dd>
+        <dt>Колонки × строки</dt><dd id="stGrid">—</dd>
+        <dt>Ячеек / страниц</dt><dd id="stCells">—</dd>
+        <dt>Панель</dt><dd id="stVisible">—</dd>
+        <dt>Карты</dt><dd id="stCards">—</dd>
+        <dt>Источник</dt><dd id="stSource">demo</dd>
+      </dl>
+    </section>
+  </aside>
+
+  <section class="stage">
+    <div class="monitor" id="monitor">
+      <div class="game" id="game">
+        <div class="terrain"></div>
+        <div class="hud hud-top">
+          <div class="econ"><img src="icons/mass.png" alt=""><span>12 480</span></div>
+          <div class="econ"><img src="icons/energy.png" alt=""><span>8 210</span></div>
+          <div class="clock">14:32</div>
+          <div class="score">1200 / 900</div>
+        </div>
+        <div class="hud hud-left"><div class="unitcard"></div><div class="unitcard small"></div></div>
+        <div class="hud hud-minimap">
+          <div class="mapgrid"></div>
+          <div class="mapdot"></div>
+        </div>
+        <div class="hud hud-orders">
+          <div class="ordergrid" id="orderGrid"></div>
+        </div>
+        <div class="cinema top"></div>
+        <div class="cinema bottom"></div>
+
+        <div class="rogui-panel" id="panel">
+          <div class="rogui-head" id="head">
+            <span class="rogui-title">ROGUELIKE</span>
+            <span class="rogui-picks" id="picks">PICKS 7</span>
+            <span class="rogui-badge" id="badge">DEMO FEED</span>
+            <span class="rogui-buttons" id="buttons"></span>
+          </div>
+          <div class="rogui-grid" id="grid"></div>
+          <div class="rogui-settings" id="settings"></div>
+        </div>
+
+        <div class="rogui-cards" id="cards"></div>
+        <div class="rogui-tip" id="tip"></div>
+      </div>
+    </div>
+    <p class="caption">Макет повторяет математику раскладки из <code>lua/layout.lua</code> и каталог из <code>lua/catalog.lua</code>; иконки — те же DDS-файлы, что грузит игра (здесь PNG-копии).</p>
+  </section>
+</main>
+
+<script src="catalog.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

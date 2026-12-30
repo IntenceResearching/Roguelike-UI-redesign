@@ -1,0 +1,77 @@
+-- Persistence of the panel configuration in the FAF profile.
+--
+-- A UI mod cannot add lobby options (those are sim-side), and it should not
+-- inject rows into the stock Options screen either. The configuration lives in
+-- the player profile under one field and is edited from the panel's own gear
+-- menu: preset, dock, hide mode, zero cells, position, page, pin.
+--
+-- Engine rules: strict globals (read only through rawget), Lua 5.0 only.
+
+local FIELD = 'roguelike_ui_redesign'
+
+local function prefsModule()
+    return rawget(_G, 'Prefs')
+end
+
+--- Factory defaults. Every value here is also the repair value used when a
+--- stored value fails validation (an old profile, a hand-edited file).
+function RoguiDefaults()
+    return {
+        preset = 'auto',
+        dock = 'top',
+        hideMode = 'follow_ui',
+        showZeros = true,
+        collapsed = false,
+        pinned = false,
+        page = 0,
+        x = nil,
+        y = nil,
+        source = 'auto',
+    }
+end
+
+local function isOneOf(value, list)
+    local i
+    for i = 1, table.getn(list) do
+        if list[i] == value then return true end
+    end
+    return false
+end
+
+--- Repair any stored table into a usable configuration.
+function RoguiSanitize(stored)
+    local config = RoguiDefaults()
+    if type(stored) ~= 'table' then return config end
+
+    local enums = { 'auto', 'wide', 'compact', 'minimal' }
+    if isOneOf(stored.preset, enums) then config.preset = stored.preset end
+    if isOneOf(stored.dock, { 'top', 'bottom', 'left', 'right' }) then config.dock = stored.dock end
+    if isOneOf(stored.hideMode, { 'follow_ui', 'idle_fade', 'always' }) then config.hideMode = stored.hideMode end
+    if isOneOf(stored.source, { 'auto', 'bridge', 'demo' }) then config.source = stored.source end
+    if stored.showZeros == true or stored.showZeros == false then config.showZeros = stored.showZeros end
+    if stored.collapsed == true or stored.collapsed == false then config.collapsed = stored.collapsed end
+    if stored.pinned == true or stored.pinned == false then config.pinned = stored.pinned end
+    if type(stored.page) == 'number' and stored.page >= 0 then config.page = math.floor(stored.page) end
+    if type(stored.x) == 'number' then config.x = stored.x end
+    if type(stored.y) == 'number' then config.y = stored.y end
+    return config
+end
+
+--- Load the stored configuration. Never throws: a missing or unreadable
+--- profile simply yields defaults.
+function RoguiLoad()
+    local prefs = prefsModule()
+    if not prefs then return RoguiDefaults() end
+    local ok, stored = pcall(function() return prefs.GetFromCurrentProfile(FIELD) end)
+    if not ok then return RoguiDefaults() end
+    return RoguiSanitize(stored)
+end
+
+--- Store the configuration. Returns true when it was written.
+function RoguiSave(config)
+    local prefs = prefsModule()
+    if not prefs then return false end
+    local clean = RoguiSanitize(config)
+    local ok = pcall(function() prefs.SetToCurrentProfile(FIELD, clean) end)
+    return ok
+end

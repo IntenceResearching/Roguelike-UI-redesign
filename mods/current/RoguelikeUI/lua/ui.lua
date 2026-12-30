@@ -1,0 +1,1121 @@
+-- Roguelike UI Redesign - the whole visible surface of the mod.
+--
+-- Shape of the redesign (from the original request):
+--   * a horizontal spreadsheet of stat cells instead of a text list;
+--   * one icon per stat, the value under the icon, the description on hover;
+--   * layout chosen by the player or automatically from the monitor;
+--   * hides together with the game UI, hides during a cutscene, and card
+--     offers wait until the cutscene is over.
+--
+-- Engine rules this file is written against (docs/ENGINE-RULES.md in
+-- PlatoonSquadGenerator, verified against FAForever/fa):
+--   * Lua 5.0 dialect: no '#', no '%', no goto, no string.match, no
+--     table.unpack/pack, no select, no math.huge.
+--   * UI environment has no sim globals; unknown globals throw, so every
+--     optional global is read through rawget.
+--   * import() returns the module environment, so every module here exposes
+--     plain global functions instead of relying on `return`.
+--   * MAUI: hidden parents do not hide separately drawn children, so
+--     visibility walks the tree explicitly (TreeVisible).
+--   * PostDragger is required for drag events; returning a dragger is not
+--     enough.
+--   * A closure made inside a `for` body sees the loop's final variables
+--     (Lua 5.0 shares them), so loop variables are copied into locals before
+--     they are captured.
+
+local S = {
+    -- modules
+    catalog = false, theme = false, layout = false, prefs = false, provider = false,
+    UI = false, Layout = false, Tooltip = false, Dragger = false, Bitmap = false, Group = false,
+    -- runtime
+    panel = false, cells = {}, rails = {}, cards = {}, cardCells = {},
+    config = false, plan = false, payload = false, source = 'none',
+    visible = true, gameUIHidden = false, nis = false, collapsed = false,
+    hovering = false, lastChange = 0, clock = 0, tick = 0,
+    pageCount = 1, page = 0, offerVisible = false, offerPending = false, offerSerial = false,
+    depth = 10, language = 'us', ready = false, lastRender = -1, failures = 0,
+    settingsOpen = false, destroyed = false,
+}
+
+local MAX_CELLS = 48
+local MAX_RAILS = 10
+local MAX_CARDS = 4
+
+local function LOG(message)
+    local logger = rawget(_G, 'LOG')
+    if logger then logger('[ROGUI] ' .. message) end
+end
+
+local function WARN_ONCE(tag, message)
+    if S.warned and S.warned[tag] then return end
+    S.warned = S.warned or {}
+    S.warned[tag] = true
+    local warner = rawget(_G, 'WARN')
+    if warner then warner('[ROGUI] ' .. message) end
+end
+
+local function sc(value)
+    return S.Layout.ScaleNumber(value)
+end
+
+local function color(name)
+    local colors = S.theme.RoguiColors()
+    return colors[name] or 'ffffffff'
+end
+
+local function toneColor(tone)
+    return color(tone or 'zero')
+end
+
+local function M(key)
+    return S.theme.RoguiMetrics()[key]
+end
+
+local function T(pair)
+    return S.catalog.RoguiText(pair, S.language)
+end
+
+--- Set visibility on a control and every child. A hidden MAUI Group alone is
+--- not a reliable boundary for children that are drawn separately, so this is
+--- applied per control instead of hiding just the parent.
+local function TreeVisible(root, visible)
+    if not root then return end
+    local ok = pcall(function()
+        root:ApplyFunction(function(control)
+            if visible and not control.roguiHidden then
+                control:Show()
+            else
+                control:Hide()
+            end
+        end)
+    end)
+    if not ok then
+        if visible then root:Show() else root:Hide() end
+    end
+end
+
+local function MarkHidden(control, hidden)
+    if not control then return end
+    control.roguiHidden = hidden == true
+end
+
+--- Mark a control and every descendant. A card slot or a cell is a small
+--- tree (background, accent, icon, text), and MAUI does not cascade a hidden
+--- parent onto children that are drawn separately, so hiding just the root
+--- would leave the icon of a removed cell on screen.
+local function MarkTreeHidden(root, hidden)
+    if not root then return end
+    root.roguiHidden = hidden == true
+    local ok = pcall(function()
+        root:ApplyFunction(function(control)
+            control.roguiHidden = hidden == true
+        end)
+    end)
+    if not ok then root.roguiHidden = hidden == true end
+end
+
+-- ---------------------------------------------------------------- controls
+
+local function Text(parent, value, size)
+    local control = S.UI.CreateText(parent, value, size or M('valueSize'), S.UI.bodyFont)
+    control:DisableHitTest()
+    return control
+end
+
+local function Icon(parent, texture)
+    local bitmap = S.Bitmap(parent)
+    bitmap:SetTexture(S.metadata.location .. '/textures/' .. texture .. '.dds')
+    bitmap:DisableHitTest()
+    return bitmap
+end
+
+local function Panel(parent, fillColor)
+    local bitmap = S.Bitmap(parent)
+    bitmap:SetSolidColor(fillColor)
+    return bitmap
+end
+
+-- ---------------------------------------------------------------- state
+
+local function Raise()
+    if not S.panel then return end
+    pcall(function()
+        local frame = GetFrame(0)
+        local depth = math.min(frame:GetTopmostDepth() + 10, 90)
+        if depth ~= S.depth then
+            S.depth = depth
+            S.panel.Depth:Set(depth)
+        end
+    end)
+end
+
+local function Save()
+    if S.prefs.RoguiSave(S.config) then return end
+    WARN_ONCE('save', 'preferences were not saved (no profile)')
+end
+
+--- Should the panel be on screen right now?
+local function EffectiveVisible()
+    if S.destroyed then return false end
+    if S.nis then return false end
+    if S.config.hideMode == 'always' then return true end
+    if S.gameUIHidden then return false end
+    if S.config.hideMode == 'follow_ui' then return true end
+    -- idle_fade: keep the map clear until the player needs the numbers.
+    if S.config.pinned then return true end
+    if S.hovering then return true end
+    if S.config.lastInteraction and S.clock - S.config.lastInteraction < 6 then return true end
+    if S.lastChange and S.clock - S.lastChange < 6 then return true end
+    return false
+end
+
+local function ApplyVisibility()
+    local visible = EffectiveVisible()
+    if visible == S.visible and S.applied then return end
+    S.visible = visible
+    S.applied = true
+    if not visible and S.Tooltip then S.Tooltip.DestroyMouseoverDisplay() end
+    if S.panel then TreeVisible(S.panel, visible) end
+end
+
+-- ---------------------------------------------------------------- geometry
+
+local function ScreenUnits()
+    local frame = GetFrame(0)
+    local scale = S.Layout.GetPixelScaleFactor()
+    if not scale or scale <= 0 then scale = 1 end
+    return frame.Width() / scale, frame.Height() / scale, frame
+end
+
+local function RebuildPlan()
+    local catalog = S.catalog
+    local stats = catalog.RoguiStats()
+    local filtered = {}
+    local payload = S.payload
+    local i
+    for i = 1, table.getn(stats) do
+        local entry = stats[i]
+        local value = payload and payload.stats and payload.stats[entry.id] or nil
+        if S.config.showZeros or value == nil or value ~= 0 then
+            table.insert(filtered, entry)
+        end
+    end
+    S.filtered = filtered
+
+    local widthUnits, heightUnits = ScreenUnits()
+    local plan = S.layout.RoguiPlan({
+        widthUnits = widthUnits,
+        heightUnits = heightUnits,
+        preset = S.config.preset,
+        dock = S.config.dock,
+        cellW = M('cellW'),
+        cellH = M('cellH'),
+        gapX = M('gapX'),
+        gapY = M('gapY'),
+        padding = M('padding'),
+        headerH = M('headerH'),
+        railH = M('railH'),
+        totalCells = table.getn(filtered),
+    })
+    S.plan = plan
+    S.pageCount = plan.pageCount
+    if S.page >= S.pageCount then S.page = S.pageCount - 1 end
+    if S.page < 0 then S.page = 0 end
+    S.config.page = S.page
+    S.placed = S.layout.RoguiArrangeCells(plan, filtered)
+    return plan
+end
+
+local function PanelGeometry()
+    local plan = S.plan
+    local widthUnits, heightUnits = ScreenUnits()
+    local collapsed = S.collapsed
+    local width = sc(plan.width)
+    local height = sc(plan.height)
+    if collapsed then
+        height = sc(plan.padding * 2 + plan.headerH)
+    end
+    local x, y
+    if S.config.x and S.config.y then
+        x, y = sc(S.config.x), sc(S.config.y)
+    else
+        local offset = 8
+        if plan.dock == 'top' then offset = 30 end
+        local ux, uy = S.layout.RoguiDockOrigin(plan.dock, widthUnits, heightUnits,
+            plan.width, collapsed and (plan.padding * 2 + plan.headerH) or plan.height, offset)
+        x, y = sc(ux), sc(uy)
+    end
+    -- Never let a saved position strand the panel off screen.
+    local frame = GetFrame(0)
+    if x < frame.Left() then x = frame.Left() end
+    if y < frame.Top() then y = frame.Top() end
+    if x + width > frame.Right() then x = frame.Right() - width end
+    if y + height > frame.Bottom() then y = frame.Bottom() - height end
+    return width, height, x, y
+end
+
+-- ---------------------------------------------------------------- cards
+
+local function CardLine(card, index)
+    local lines = card.lines
+    if type(lines) ~= 'table' then return nil end
+    local line = lines[index]
+    if type(line) ~= 'table' then return nil end
+    return line
+end
+
+local function RenderCards(payload, visible)
+    local title = S.cardTitle
+    if not title then return end
+    local offer = payload and payload.offer
+    if not offer or S.nis or not visible then
+        TreeVisible(S.cardWindow, false)
+        S.offerVisible = false
+        return
+    end
+    local i
+    for i = 1, MAX_CARDS do
+        local slot = S.cardCells[i]
+        local card = offer[i]
+        MarkTreeHidden(slot.window, card == nil)
+        if card then
+            slot.window.roguiHidden = false
+            local rarity = card.rarity or 'common'
+            slot.edge:SetSolidColor(S.theme.RoguiRarityColor(rarity))
+            slot.title:SetText(T(card.title) or '?')
+            local category = false
+            local categories = S.catalog.RoguiCategories()
+            local c
+            for c = 1, table.getn(categories) do
+                if categories[c].id == card.category then category = categories[c] end
+            end
+            if category then slot.category:SetText(T(category.name)) end
+            slot.category:SetColor(S.theme.RoguiCategoryColor(card.category))
+            local line
+            for line = 1, 4 do
+                local data = CardLine(card, line)
+                local control = slot.lines[line]
+                if data then
+                    control:SetText(T(data.text))
+                    control:SetColor(toneColor(data.tone))
+                    MarkHidden(control, false)
+                else
+                    MarkHidden(control, true)
+                end
+            end
+            slot.rarity:SetText(string.upper(rarity))
+            slot.rarity:SetColor(S.theme.RoguiRarityColor(rarity))
+            if payload.origin == 'demo' then
+                slot.hint:SetText('demo: click to take')
+            else
+                slot.hint:SetText('')
+            end
+        end
+    end
+    local count = table.getn(offer)
+    if count > MAX_CARDS then count = MAX_CARDS end
+    if count < 1 then count = 1 end
+    S.Layout.SetWidth(S.cardWindow, sc(16 + count * (M('cardW') + M('cardGap')) - M('cardGap')))
+    TreeVisible(S.cardWindow, true)
+    S.offerVisible = true
+end
+
+local function ShowOffer(payload)
+    local offer = payload and payload.offer
+    if not offer then
+        RenderCards(false, false)
+        return
+    end
+    local serial = payload.offerSerial or 1
+    if serial ~= S.offerSerial then
+        S.offerSerial = serial
+        S.offerPending = true
+    end
+    if S.nis then
+        -- A cutscene is playing: remember the offer, draw nothing.
+        S.offerPending = true
+        RenderCards(false, false)
+        return
+    end
+    if not EffectiveVisible() then
+        RenderCards(payload, false)
+        return
+    end
+    S.offerPending = false
+    RenderCards(payload, true)
+end
+
+local function PickCard(index)
+    local payload = S.payload
+    if not payload or not payload.offer then return end
+    local card = payload.offer[index]
+    if not card then return end
+    LOG('card_pick index=' .. tostring(index) .. ' id=' .. tostring(card.id or card.title and card.title.us))
+    local handler = rawget(_G, 'RoguelikeUI')
+    if handler and type(handler.OnPick) == 'function' then
+        local ok = pcall(handler.OnPick, card, index)
+        if not ok then WARN_ONCE('pick', 'OnPick handler failed') end
+        return
+    end
+    if payload.origin == 'demo' then
+        -- Demo feed: apply the first readable effect locally so the click does
+        -- something visible instead of nothing.
+        if type(card.effects) == 'table' then
+            local i
+            for i = 1, table.getn(card.effects) do
+                local effect = card.effects[i]
+                if type(effect) == 'table' and type(effect.stat) == 'string'
+                    and type(effect.amount) == 'number' then
+                    payload.stats[effect.stat] = effect.amount
+                end
+            end
+        end
+        payload.picks = (payload.picks or 0) + 1
+        payload.offer = false
+        S.offerVisible = false
+        TreeVisible(S.cardWindow, false)
+        S.lastChange = S.clock
+        RoguiRender()
+    end
+end
+
+-- ---------------------------------------------------------------- build
+
+local function BuildCards()
+    local frame = GetFrame(0)
+    local cardW, cardH, gap = M('cardW'), M('cardH'), M('cardGap')
+    local totalW = cardW * MAX_CARDS + gap * (MAX_CARDS - 1)
+    local window = S.Group(frame)
+    S.Layout.SetDimensions(window, sc(totalW + 16), sc(cardH + 34))
+    window.Left:Set(function()
+        return math.floor((frame.Left() + frame.Right()) * 0.5 - window.Width() * 0.5)
+    end)
+    window.Top:Set(function()
+        return frame.Bottom() - window.Height() - sc(110)
+    end)
+    window.Depth:Set(S.depth + 6)
+    window:EnableHitTest()
+    S.cardWindow = window
+
+    local caption = Text(window, '', M('titleSize'))
+    S.Layout.AtLeftTopIn(caption, window, sc(8), sc(6))
+    caption:SetColor(color('textDim'))
+    S.cardTitle = caption
+
+    TreeVisible(window, false)
+    S.cardWindow = window
+
+    local i
+    for i = 1, MAX_CARDS do
+        local slot = {}
+        local card = S.Group(window)
+        S.Layout.SetDimensions(card, sc(cardW), sc(cardH))
+        S.Layout.AtLeftTopIn(card, window, sc(8 + (i - 1) * (cardW + gap)), sc(26))
+        card.Depth:Set(S.depth + 7)
+        card:EnableHitTest()
+        slot.window = card
+        slot.bg = Panel(card, color('card'))
+        S.Layout.FillParent(slot.bg, card)
+        slot.bg.Depth:Set(S.depth + 7)
+        slot.edge = Panel(card, color('cardEdge'))
+        S.Layout.SetDimensions(slot.edge, sc(cardW), sc(3))
+        S.Layout.AtLeftTopIn(slot.edge, card, 0, 0)
+        slot.edge.Depth:Set(S.depth + 8)
+        slot.rarity = Text(card, '', M('smallSize'))
+        S.Layout.AtRightIn(slot.rarity, card, sc(8))
+        S.Layout.AtTopIn(slot.rarity, card, sc(9))
+        slot.rarity.Depth:Set(S.depth + 10)
+        slot.category = Text(card, '', M('smallSize'))
+        S.Layout.AtLeftTopIn(slot.category, card, sc(10), sc(9))
+        slot.category.Depth:Set(S.depth + 10)
+        slot.title = Text(card, '', M('titleSize'))
+        S.Layout.AtLeftTopIn(slot.title, card, sc(10), sc(26))
+        S.Layout.SetWidth(slot.title, sc(cardW - 20))
+        slot.title:SetNewClipToWidth(true)
+        slot.title.Depth:Set(S.depth + 10)
+        slot.lines = {}
+        local line
+        for line = 1, 4 do
+            local control = Text(card, '', M('valueSize'))
+            S.Layout.AtLeftTopIn(control, card, sc(10), sc(58 + (line - 1) * 30))
+            S.Layout.SetWidth(control, sc(cardW - 20))
+            control:SetNewClipToWidth(true)
+            control.Depth:Set(S.depth + 10)
+            slot.lines[line] = control
+        end
+        slot.hint = Text(card, '', M('smallSize'))
+        S.Layout.AtLeftTopIn(slot.hint, card, sc(10), sc(cardH - 20))
+        slot.hint:SetColor(color('textFaint'))
+        slot.hint.Depth:Set(S.depth + 10)
+        local index = i
+        card.HandleEvent = function(self, event)
+            if event.Type == 'MouseEnter' then
+                slot.bg:SetSolidColor(color('cardHover'))
+                return true
+            elseif event.Type == 'MouseExit' then
+                slot.bg:SetSolidColor(color('card'))
+                return true
+            elseif event.Type == 'ButtonRelease' then
+                local modifiers = event.Modifiers
+                if modifiers and modifiers.Left then
+                    PickCard(index)
+                    return true
+                end
+            end
+            return false
+        end
+        S.cardCells[i] = slot
+    end
+    caption:SetText('CARD CHOICE')
+end
+
+local function BuildCells()
+    local i
+    for i = 1, MAX_CELLS do
+        local cell = {}
+        cell.bg = Panel(S.panel, color('cell'))
+        cell.bg.Depth:Set(S.depth + 3)
+        cell.accent = Panel(cell.bg, color('accent'))
+        cell.accent.Depth:Set(S.depth + 4)
+        cell.icon = Icon(cell.bg, 'health')
+        cell.icon.Depth:Set(S.depth + 5)
+        cell.value = Text(cell.bg, '', M('valueSize'))
+        cell.value.Depth:Set(S.depth + 6)
+        cell.bg:EnableHitTest()
+        cell.bg:UseAlphaHitTest(false)
+        local entry = false
+        cell.index = i
+        cell.bg.HandleEvent = function(self, event)
+            if event.Type == 'MouseEnter' then
+                S.hovering = true
+                S.config.lastInteraction = S.clock
+                cell.bg:SetSolidColor(color('cellHover'))
+                if entry then
+                    S.Tooltip.CreateMouseoverDisplay(cell.bg, {
+                        text = T(entry.name),
+                        body = T(entry.desc),
+                    }, 0.35, true, 340, true)
+                end
+                return true
+            elseif event.Type == 'MouseExit' then
+                S.hovering = false
+                cell.bg:SetSolidColor(color('cell'))
+                S.Tooltip.DestroyMouseoverDisplay()
+                return true
+            end
+            return false
+        end
+        cell.SetEntry = function(value)
+            entry = value
+        end
+        S.cells[i] = cell
+    end
+end
+
+local function BuildRails()
+    local i
+    for i = 1, MAX_RAILS do
+        local rail = {}
+        rail.bg = Panel(S.panel, color('rail'))
+        rail.bg.Depth:Set(S.depth + 2)
+        rail.icon = Icon(rail.bg, 'cat_land')
+        rail.icon.Depth:Set(S.depth + 3)
+        rail.label = Text(rail.bg, '', M('smallSize'))
+        rail.label.Depth:Set(S.depth + 4)
+        rail.label:SetColor(color('textDim'))
+        S.rails[i] = rail
+    end
+end
+
+local function CycleConfig(key, values)
+    local i
+    for i = 1, table.getn(values) do
+        if values[i] == S.config[key] then
+            local nextIndex = i + 1
+            if nextIndex > table.getn(values) then nextIndex = 1 end
+            S.config[key] = values[nextIndex]
+            S.page = 0
+            S.config.page = 0
+            S.config.x = nil
+            S.config.y = nil
+            Save()
+            S.lastChange = S.clock
+            RoguiRender()
+            return
+        end
+    end
+    S.config[key] = values[1]
+    Save()
+    RoguiRender()
+end
+
+local function BuildHeader()
+    local header = S.Group(S.panel)
+    header.Depth:Set(S.depth + 5)
+    header:EnableHitTest()
+    S.header = header
+
+    local title = Text(header, 'ROGUELIKE', M('titleSize'))
+    title:SetColor(color('headerText'))
+    S.title = title
+
+    local picks = Text(header, '', M('valueSize'))
+    picks:SetColor(color('accent'))
+    S.picks = picks
+
+    local badge = Text(header, '', M('smallSize'))
+    badge:SetColor(color('demoBadge'))
+    S.badge = badge
+
+    local tooltipBody = nil
+
+    local function IconButton(parent, texture, size, tooltip, action)
+        local button = S.Bitmap(parent)
+        S.Layout.SetDimensions(button, sc(size), sc(size))
+        button:EnableHitTest()
+        button:UseAlphaHitTest(false)
+        local image = Icon(button, texture)
+        S.Layout.FillParent(image, button)
+        image.Depth:Set(S.depth + 7)
+        button.Depth:Set(S.depth + 6)
+        button.HandleEvent = function(self, event)
+            if event.Type == 'MouseEnter' then
+                button:SetSolidColor(color('cellHover'))
+                S.Tooltip.CreateMouseoverDisplay(button, { text = tooltip, body = tooltipBody }, 0.6, true, 320, true)
+                return true
+            elseif event.Type == 'MouseExit' then
+                button:SetSolidColor('00000000')
+                S.Tooltip.DestroyMouseoverDisplay()
+                return true
+            elseif event.Type == 'ButtonRelease' then
+                local modifiers = event.Modifiers
+                if modifiers and modifiers.Left then
+                    action()
+                    return true
+                end
+            end
+            return false
+        end
+        return button
+    end
+
+    local settings = IconButton(header, 'gear', 18, 'Panel settings', function()
+        S.settingsOpen = not S.settingsOpen
+        S.lastChange = S.clock
+        RoguiRender()
+    end)
+    S.settingsButton = settings
+
+    local pin = IconButton(header, 'pin', 18, 'Pin the panel', function()
+        S.config.pinned = not S.config.pinned
+        Save()
+        S.lastChange = S.clock
+        RoguiRender()
+    end)
+    S.pinButton = pin
+
+    local collapse = IconButton(header, 'collapse', 18, 'Collapse to a strip', function()
+        S.collapsed = not S.collapsed
+        S.config.collapsed = S.collapsed
+        Save()
+        RoguiRender()
+    end)
+    S.collapseButton = collapse
+
+    local previous = IconButton(header, 'arrow-left', 18, 'Previous page', function()
+        if S.page > 0 then S.page = S.page - 1; S.config.page = S.page; Save(); RoguiRender() end
+    end)
+    S.pagePrev = previous
+
+    local following = IconButton(header, 'arrow-right', 18, 'Next page', function()
+        if S.page < S.pageCount - 1 then S.page = S.page + 1; S.config.page = S.page; Save(); RoguiRender() end
+    end)
+    S.pageNext = following
+
+    S.pageLabel = Text(header, '', M('smallSize'))
+    S.pageLabel:SetColor(color('textFaint'))
+
+    -- Dragging: the header is the handle.
+    header.HandleEvent = function(self, event)
+        local modifiers = event.Modifiers
+        if event.Type == 'ButtonPress' and modifiers and modifiers.Left then
+            local mouseX, mouseY = event.MouseX or 0, event.MouseY or 0
+            local originX, originY = S.panel.Left(), S.panel.Top()
+            local drag = S.Dragger()
+            drag.OnMove = function(dragger, x, y)
+                local nextX = originX + (x - mouseX)
+                local nextY = originY + (y - mouseY)
+                S.config.x = S.Layout.InvScaleNumber(nextX)
+                S.config.y = S.Layout.InvScaleNumber(nextY)
+                S.panel.Left:Set(nextX)
+                S.panel.Top:Set(nextY)
+                S.lastChange = S.clock
+            end
+            drag.OnRelease = function(dragger)
+                Save()
+                dragger:Destroy()
+            end
+            drag.OnCancel = function(dragger) dragger:Destroy() end
+            PostDragger(self:GetRootFrame(), event.KeyCode, drag)
+            return true
+        end
+        return false
+    end
+end
+
+local function BuildSettings()
+    local rows = {
+        { key = 'preset', label = 'Layout', values = S.theme.RoguiEnums().presets },
+        { key = 'dock', label = 'Dock', values = S.theme.RoguiEnums().docks },
+        { key = 'hideMode', label = 'Hide', values = S.theme.RoguiEnums().hideModes },
+        { key = 'showZeros', label = 'Show zero stats', values = { true, false } },
+        { key = 'source', label = 'Data', values = { 'auto', 'bridge', 'demo' } },
+    }
+    local menu = S.Group(S.panel)
+    menu.Depth:Set(S.depth + 20)
+    menu:EnableHitTest()
+    S.Layout.SetDimensions(menu, sc(250), sc(30 * table.getn(rows) + 52))
+    S.settings = menu
+    menu.bg = Panel(menu, color('header'))
+    S.Layout.FillParent(menu.bg, menu)
+    menu.bg.Depth:Set(S.depth + 20)
+
+    local i
+    for i = 1, table.getn(rows) do
+        local row = rows[i]
+        local label = Text(menu, row.label, M('valueSize'))
+        S.Layout.AtLeftTopIn(label, menu, sc(10), sc(10 + (i - 1) * 30))
+        label:SetColor(color('textDim'))
+        label.Depth:Set(S.depth + 22)
+        local value = Text(menu, '', M('valueSize'))
+        S.Layout.AtLeftTopIn(value, menu, sc(120), sc(10 + (i - 1) * 30))
+        value:SetColor(color('accent'))
+        value.Depth:Set(S.depth + 22)
+        local button = Panel(menu, color('cell'))
+        S.Layout.SetDimensions(button, sc(250 - 20), sc(26))
+        S.Layout.AtLeftTopIn(button, menu, sc(10), sc(8 + (i - 1) * 30))
+        button.Depth:Set(S.depth + 21)
+        button:EnableHitTest()
+        button:UseAlphaHitTest(false)
+        button.HandleEvent = function(self, event)
+            if event.Type == 'ButtonRelease' then
+                local modifiers = event.Modifiers
+                if modifiers and modifiers.Left then
+                    CycleConfig(row.key, row.values)
+                    return true
+                end
+            end
+            return false
+        end
+        row.value = value
+        row.button = button
+    end
+    S.settingsRows = rows
+
+    local reset = Text(menu, 'Reset position', M('valueSize'))
+    S.Layout.AtLeftTopIn(reset, menu, sc(10), sc(16 + table.getn(rows) * 30))
+    reset:SetColor(color('accent'))
+    reset:EnableHitTest()
+    reset.Depth:Set(S.depth + 22)
+    reset.HandleEvent = function(self, event)
+        if event.Type == 'ButtonRelease' then
+            S.config.x = nil
+            S.config.y = nil
+            S.page = 0
+            S.config.page = 0
+            Save()
+            RoguiRender()
+            return true
+        end
+        return false
+    end
+    TreeVisible(menu, false)
+end
+
+--- Create the panel. Called once from the gamemain hook.
+function Create(metadata)
+    if S.panel or S.destroyed then return end
+    S.metadata = metadata
+    local location = metadata.location
+
+    S.catalog = import(location .. '/lua/catalog.lua')
+    S.theme = import(location .. '/lua/theme.lua')
+    S.layout = import(location .. '/lua/layout.lua')
+    S.prefs = import(location .. '/lua/prefs.lua')
+    S.provider = import(location .. '/lua/provider.lua')
+    S.provider.RoguiProviderInit({ catalog = S.catalog, location = location })
+
+    S.UI = import('/lua/ui/uiutil.lua')
+    S.Layout = import('/lua/maui/layouthelpers.lua')
+    S.Tooltip = import('/lua/ui/game/tooltip.lua')
+    S.Dragger = import('/lua/maui/dragger.lua').Dragger
+    S.Bitmap = import('/lua/maui/bitmap.lua').Bitmap
+    S.Group = import('/lua/maui/group.lua').Group
+
+    S.language = rawget(_G, '__language') or 'us'
+    S.config = S.prefs.RoguiLoad()
+    S.collapsed = S.config.collapsed == true
+    S.page = S.config.page or 0
+
+    local frame = GetFrame(0)
+    local depth = math.min(frame:GetTopmostDepth() + 10, 90)
+    S.depth = depth
+
+    local panel = S.Group(frame)
+    panel.Depth:Set(depth)
+    panel:EnableHitTest()
+    S.panel = panel
+
+    local shadow = Panel(panel, color('shadow'))
+    shadow.Depth:Set(depth + 1)
+    S.shadow = shadow
+    local bg = Panel(panel, color('panel'))
+    bg.Depth:Set(depth + 2)
+    S.bg = bg
+    local edge = Panel(panel, color('panelEdge'))
+    edge.Depth:Set(depth + 2)
+    S.edge = edge
+    local bar = Panel(panel, color('header'))
+    bar.Depth:Set(depth + 3)
+    S.bar = bar
+    local stripe = Panel(panel, color('accent'))
+    stripe.Depth:Set(depth + 4)
+    S.stripe = stripe
+
+    BuildHeader()
+    BuildRails()
+    BuildCells()
+    BuildSettings()
+
+    -- Swallow clicks so the map does not receive them.
+    local function Swallow(self, event)
+        local kind = event.Type
+        if kind == 'ButtonPress' or kind == 'ButtonRelease' or kind == 'ButtonDClick'
+            or kind == 'WheelRotation' or kind == 'MouseMotion' then
+            return true
+        end
+        return false
+    end
+    panel.HandleEvent = function(self, event)
+        if event.Type == 'MouseEnter' then
+            S.hovering = true
+            S.config.lastInteraction = S.clock
+        elseif event.Type == 'MouseExit' then
+            S.hovering = false
+        end
+        return false
+    end
+    bg.HandleEvent = Swallow
+    bar.HandleEvent = bar.HandleEvent or Swallow
+
+    BuildCards()
+
+    -- Per-frame tick: source refresh, idle fade, visibility.
+    panel:SetNeedsFrameUpdate(true)
+    panel.OnFrame = function(self, delta)
+        if S.destroyed then return end
+        S.clock = S.clock + (delta or 0)
+        S.tick = S.tick + (delta or 0)
+        if S.tick < 0.25 then return end
+        S.tick = 0
+        RoguiTick()
+    end
+
+    S.ready = true
+    S.lastChange = S.clock
+    -- Resolve the data source before the first paint: otherwise the panel
+    -- spends one frame empty while the timer waits for its first tick.
+    RoguiTick()
+    RoguiRender()
+    LOG('ready version=' .. tostring(metadata.version) .. ' language=' .. tostring(S.language))
+end
+
+--- Periodic work: refresh the feed, then redraw only when something changed.
+function RoguiTick()
+    if not S.ready or S.destroyed then return end
+    local ok, err = pcall(function()
+        local payload, source = S.provider.RoguiRefresh(S.config.source, S.clock)
+        S.source = source
+        if payload then
+            local serial = payload.offerSerial
+            if payload ~= S.payload or serial ~= S.offerSerial then
+                S.payload = payload
+                S.lastChange = S.clock
+                RoguiRender()
+            end
+        end
+        ApplyVisibility()
+        ShowOffer(S.payload)
+    end)
+    if not ok then
+        S.failures = S.failures + 1
+        if S.failures <= 3 then
+            WARN_ONCE('tick', 'tick failed: ' .. tostring(err))
+        end
+    end
+end
+
+--- Called from UserSync so a bridge payload is picked up without waiting for
+--- the timer.
+function RoguiUpdate(payload)
+    if not S.ready or S.destroyed then return end
+    if payload then
+        -- The sim sends a fresh table every beat; adopt it at most twice a
+        -- second so the panel is not relaid out on every sync.
+        if S.clock - (S.lastPush or -10) < 0.5 then return end
+        S.lastPush = S.clock
+        S.provider.RoguiPush(payload)
+    end
+    RoguiTick()
+end
+
+--- Cutscene state, from the NISMode hook.
+function RoguiSetNIS(state)
+    local active = state == 'on' or state == true
+    if active == S.nis then return end
+    S.nis = active
+    if S.panel then
+        if active then
+            if S.Tooltip then S.Tooltip.DestroyMouseoverDisplay() end
+            -- An offer that is on screen when the cutscene starts is put back
+            -- in the queue instead of being lost with the window.
+            if S.payload and S.payload.offer then S.offerPending = true end
+            RenderCards(false, false)
+        end
+        ApplyVisibility()
+        if not active then
+            S.lastChange = S.clock
+            ShowOffer(S.payload)
+        end
+    end
+end
+
+--- Game UI visibility, from the HideGameUI hook.
+function RoguiSetGameUIHidden(hidden)
+    local value = hidden == true
+    if value == S.gameUIHidden then return end
+    S.gameUIHidden = value
+    if value and S.Tooltip then S.Tooltip.DestroyMouseoverDisplay() end
+    if S.panel then
+        ApplyVisibility()
+        if value then RenderCards(false, false) else ShowOffer(S.payload) end
+    end
+end
+
+-- ---------------------------------------------------------------- render
+
+local function LayoutPanel()
+    local plan = S.plan
+    local width, height, x, y = PanelGeometry()
+    local panel = S.panel
+    panel.Left:Set(x)
+    panel.Top:Set(y)
+    S.Layout.SetDimensions(panel, width, height)
+
+    S.Layout.SetDimensions(S.shadow, width + sc(4), height + sc(4))
+    S.Layout.AtLeftTopIn(S.shadow, panel, sc(2), sc(3))
+    S.Layout.FillParent(S.bg, panel)
+    S.Layout.SetDimensions(S.edge, width, sc(1))
+    S.Layout.AtLeftTopIn(S.edge, panel, 0, 0)
+    S.Layout.SetDimensions(S.bar, width, sc(plan.headerH))
+    S.Layout.AtLeftTopIn(S.bar, panel, 0, 0)
+    S.Layout.SetDimensions(S.stripe, sc(44), sc(2))
+    S.Layout.AtLeftTopIn(S.stripe, panel, sc(plan.padding), sc(plan.headerH - 2))
+
+    local header = S.header
+    S.Layout.SetDimensions(header, width, sc(plan.headerH))
+    S.Layout.AtLeftTopIn(header, panel, 0, 0)
+    S.Layout.AtLeftTopIn(S.title, header, sc(plan.padding), sc(5))
+    S.Layout.AtLeftTopIn(S.picks, header, sc(plan.padding + 82), sc(6))
+    S.Layout.AtLeftTopIn(S.badge, header, sc(plan.padding + 140), sc(7))
+    S.Layout.AtRightIn(S.settingsButton, header, sc(plan.padding + 4))
+    S.Layout.AtTopIn(S.settingsButton, header, sc(3))
+    S.Layout.AtRightIn(S.collapseButton, header, sc(plan.padding + 26))
+    S.Layout.AtTopIn(S.collapseButton, header, sc(3))
+    S.Layout.AtRightIn(S.pinButton, header, sc(plan.padding + 48))
+    S.Layout.AtTopIn(S.pinButton, header, sc(3))
+    local pagesVisible = S.pageCount > 1
+    MarkTreeHidden(S.pagePrev, not pagesVisible)
+    MarkTreeHidden(S.pageNext, not pagesVisible)
+    MarkHidden(S.pageLabel, not pagesVisible)
+    S.Layout.AtRightIn(S.pageNext, header, sc(plan.padding + 68))
+    S.Layout.AtTopIn(S.pageNext, header, sc(3))
+    S.Layout.AtRightIn(S.pageLabel, header, sc(plan.padding + 90))
+    S.Layout.AtTopIn(S.pageLabel, header, sc(7))
+    S.Layout.AtRightIn(S.pagePrev, header, sc(plan.padding + 122))
+    S.Layout.AtTopIn(S.pagePrev, header, sc(3))
+    S.pageLabel:SetText(tostring(S.page + 1) .. '/' .. tostring(S.pageCount))
+
+    S.Layout.SetDimensions(S.settings, sc(250), sc(30 * table.getn(S.settingsRows) + 52))
+    S.Layout.AtLeftTopIn(S.settings, panel, sc(plan.padding), sc(plan.headerH + 4))
+end
+
+local function RenderCells()
+    local plan = S.plan
+    local placed = S.placed or {}
+    local payload = S.payload
+    local collapsed = S.collapsed
+    local i
+    local categories = S.catalog.RoguiCategories()
+    local categoryById = {}
+    local c
+    for c = 1, table.getn(categories) do categoryById[categories[c].id] = categories[c] end
+
+    -- rails first: one chip per category on the current page
+    local railIndex = 0
+    for i = 1, MAX_CELLS do
+        local cell = S.cells[i]
+        local slot = placed[i]
+        local show = slot ~= nil and not collapsed and slot.page == S.page
+        MarkTreeHidden(cell.bg, not show)
+        if not show then cell.bg:DisableHitTest() end
+        if show then
+            local entry = S.filtered[slot.index]
+            cell.SetEntry(entry)
+            local value = payload and payload.stats and payload.stats[entry.id] or nil
+            local tone = S.catalog.RoguiValueTone(value)
+            S.Layout.SetDimensions(cell.bg, sc(plan.cellW), sc(plan.cellH))
+            S.Layout.AtLeftTopIn(cell.bg, S.panel, sc(slot.x), sc(slot.y))
+            cell.bg.Depth:Set(S.depth + 3)
+            cell.bg:SetSolidColor(color('cell'))
+            cell.bg:UseAlphaHitTest(false)
+            cell.bg:EnableHitTest()
+            S.Layout.SetDimensions(cell.accent, sc(plan.cellW), sc(2))
+            S.Layout.AtLeftTopIn(cell.accent, cell.bg, 0, 0)
+            cell.accent:SetSolidColor(S.theme.RoguiCategoryColor(entry.category))
+            cell.accent.Depth:Set(S.depth + 4)
+            S.Layout.SetDimensions(cell.icon, sc(M('iconSize')), sc(M('iconSize')))
+            S.Layout.AtLeftTopIn(cell.icon, cell.bg, sc(math.floor((plan.cellW - M('iconSize')) / 2)), sc(M('iconTop')))
+            cell.icon:SetTexture(S.metadata.location .. '/textures/' .. entry.icon .. '.dds')
+            cell.icon.Depth:Set(S.depth + 5)
+            -- Text.Width follows the string advance, so centring works without
+            -- measuring anything ourselves (maui/text.lua:52).
+            S.Layout.AtHorizontalCenterIn(cell.value, cell.bg, 0)
+            S.Layout.AtTopIn(cell.value, cell.bg, sc(M('valueTop')))
+            cell.value:SetText(S.catalog.RoguiFormatValue(entry, value))
+            cell.value:SetColor(toneColor(tone))
+            cell.value.Depth:Set(S.depth + 6)
+
+            if slot.groupStart and plan.showRail then
+                railIndex = railIndex + 1
+                local rail = S.rails[railIndex]
+                if rail then
+                    local category = categoryById[slot.category]
+                    MarkTreeHidden(rail.bg, false)
+                    S.Layout.SetDimensions(rail.bg, sc(plan.cellW), sc(M('railH')))
+                    S.Layout.AtLeftTopIn(rail.bg, S.panel, sc(slot.x), sc(slot.y - M('railH') - 2))
+                    rail.bg:SetSolidColor(color('rail'))
+                    rail.bg.Depth:Set(S.depth + 2)
+                    local showLabel = plan.showHeader
+                    MarkHidden(rail.label, not showLabel)
+                    S.Layout.SetDimensions(rail.icon, sc(11), sc(11))
+                    S.Layout.AtLeftTopIn(rail.icon, rail.bg, sc(2), sc(2))
+                    rail.icon:SetTexture(S.metadata.location .. '/textures/' .. category.icon .. '.dds')
+                    rail.icon:SetSolidColor('66ffffff')
+                    if showLabel then
+                        S.Layout.AtLeftTopIn(rail.label, rail.bg, sc(15), sc(0))
+                        S.Layout.SetWidth(rail.label, sc(plan.cellW - 16))
+                        rail.label:SetNewClipToWidth(true)
+                        rail.label:SetText(T(category.name))
+                    end
+                end
+            end
+        end
+    end
+    -- clear unused rails/cells
+    for i = railIndex + 1, MAX_RAILS do
+        if S.rails[i] then MarkTreeHidden(S.rails[i].bg, true) end
+    end
+    for i = table.getn(placed) + 1, MAX_CELLS do
+        if S.cells[i] then MarkTreeHidden(S.cells[i].bg, true) end
+    end
+    S.railCount = railIndex
+end
+
+local function RenderHeader()
+    local payload = S.payload
+    local picks = payload and payload.picks
+    if type(picks) == 'number' then
+        S.picks:SetText('PICKS ' .. tostring(picks))
+    else
+        S.picks:SetText('')
+    end
+    if S.source == 'demo' then
+        S.badge:SetText('DEMO FEED')
+        S.badge:SetColor(color('demoBadge'))
+    else
+        S.badge:SetText('')
+    end
+    S.pinButton:SetSolidColor(S.config.pinned and '33ffffff' or '00000000')
+    local rows = S.settingsRows or {}
+    local i
+    for i = 1, table.getn(rows) do
+        local row = rows[i]
+        local value = S.config[row.key]
+        local text = tostring(value)
+        if row.key == 'hideMode' then
+            if value == 'follow_ui' then text = 'with the game UI'
+            elseif value == 'idle_fade' then text = 'on idle'
+            elseif value == 'always' then text = 'always on' end
+        elseif row.key == 'showZeros' then
+            text = value and 'yes' or 'no'
+        elseif row.key == 'source' then
+            text = value .. ' (' .. tostring(S.source) .. ')'
+        end
+        row.value:SetText(text)
+    end
+end
+
+--- Redraw everything from the current payload and configuration.
+function RoguiRender()
+    if not S.panel or S.destroyed then return end
+    local ok, err = pcall(function()
+        RebuildPlan()
+        LayoutPanel()
+        RenderHeader()
+        RenderCells()
+        if S.settings then TreeVisible(S.settings, S.settingsOpen) end
+        S.applied = false
+        ApplyVisibility()
+        if not S.nis and EffectiveVisible() then ShowOffer(S.payload) else RenderCards(false, false) end
+    end)
+    if not ok then
+        S.failures = S.failures + 1
+        if S.failures <= 3 then
+            WARN_ONCE('render', 'render failed: ' .. tostring(err))
+        end
+    end
+end
+
+--- Tear down (called from the gamemain destroy hook).
+function RoguiDestroy()
+    S.destroyed = true
+    if S.Tooltip then S.Tooltip.DestroyMouseoverDisplay() end
+    if S.cardWindow then pcall(function() S.cardWindow:Destroy() end) end
+    if S.panel then pcall(function() S.panel:Destroy() end) end
+    S.panel = false
+    S.cardWindow = false
+    S.ready = false
+end
+
+--- Small read-only snapshot of the panel state. Used by the smoke tests and
+--- handy in the log when a player reports "the panel is empty".
+function RoguiState()
+    return {
+        ready = S.ready,
+        visible = S.visible,
+        nis = S.nis,
+        gameUIHidden = S.gameUIHidden,
+        collapsed = S.collapsed,
+        page = S.page,
+        pageCount = S.pageCount,
+        cells = table.getn(S.filtered or {}),
+        placed = table.getn(S.placed or {}),
+        source = S.source,
+        offerVisible = S.offerVisible,
+        offerPending = S.offerPending,
+        settingsOpen = S.settingsOpen,
+        payloadPicks = S.payload and S.payload.picks or nil,
+        failures = S.failures,
+    }
+end
