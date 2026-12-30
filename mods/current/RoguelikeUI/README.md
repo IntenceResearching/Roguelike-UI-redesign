@@ -6,15 +6,15 @@ Mode** в виде горизонтальной таблицы иконок и �
 
 ## Как запустить
 
-**Из архива.** Скачать `RoguelikeUI-1.zip` со страницы релизов
+**Из архива.** Скачать последний `RoguelikeUI-<версия>.zip` со страницы релизов
 (`https://github.com/IntenceResearching/Roguelike-UI-redesign/releases`),
 распаковать в
 `...\my games\Gas Powered Games\Supreme Commander Forged Alliance\mods\`.
-Внутри архива одна папка `roguelike_ui_redesign_4` — после распаковки в `mods\`
-должно получиться `mods\roguelike_ui_redesign_4\mod_info.lua`.
+Внутри архива одна папка `roguelike_ui_redesign` — после распаковки в `mods\`
+должно получиться `mods\roguelike_ui_redesign\mod_info.lua`.
 
 **Из исходников.** Скопировать папку `mods/current/RoguelikeUI` туда же и
-переименовать в `roguelike_ui_redesign_4`. Внутри должна лежать `mod_info.lua`,
+переименовать в `roguelike_ui_redesign`. Внутри должна лежать `mod_info.lua`,
 а не ещё одна папка.
 2. В лобби включить два мода: **Roguelike Mode** (сим-мод, нужен всем игрокам)
    и **Roguelike UI Redesign** (UI-мод, нужен только тебе).
@@ -68,9 +68,10 @@ Mode** в виде горизонтальной таблицы иконок и �
 
 ## Нюансы
 
-* В папке должна быть одна версия мода: две копии — две панели.
-* Номер версии в `mod_info.lua` входит в имя папки (`roguelike_ui_redesign_4`):
-  после обновления старую папку надо удалить, иначе FAF увидит две версии.
+* Имя папки постоянно: `roguelike_ui_redesign`. Обновление — распаковать новый
+  архив поверх; удалять или переименовывать ничего не нужно. Номер версии
+  живёт только в `mod_info.lua` — `version` и цифра в `uid`.
+* В `mods\` должна быть ровно одна копия мода: две папки — две панели.
 * Позиция и настройки хранятся в профиле FAF, отдельно для каждого профиля.
   Сброс — «Reset position» в шестерёнке.
 * Если панель молчит: искать в логе `...\logs\game_<id>.log` строки `[ROGUI]`.

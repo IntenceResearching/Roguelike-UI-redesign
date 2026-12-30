@@ -194,6 +194,8 @@ local function ApplyVisibility()
     if not visible and S.Tooltip then S.Tooltip.DestroyMouseoverDisplay() end
     if S.panel then TreeVisible(S.panel, visible) end
     if S.tab then TreeVisible(S.tab, tabAllowed) end
+    -- The settings plate follows the sheet: no menu floating over a cutscene.
+    if S.settings then TreeVisible(S.settings, tabAllowed and S.settingsOpen == true) end
 end
 
 -- ---------------------------------------------------------------- geometry
@@ -716,9 +718,7 @@ local function BuildHeader()
     end
 
     local settings = IconButton(header, 'gear', 18, 'Panel settings', function()
-        S.settingsOpen = not S.settingsOpen
-        S.lastChange = S.clock
-        RoguiRender()
+        RoguiToggleSettings()
     end)
     S.settingsButton = settings
 
@@ -796,34 +796,78 @@ local function BuildSettings()
         { key = 'source', label = 'Data', values = { 'auto', 'bridge', 'demo' } },
         { key = 'originalPanel', label = 'Mod panel', values = S.theme.RoguiEnums().originalPanels },
     }
-    local menu = S.Group(S.panel)
-    menu.Depth:Set(S.depth + 20)
+    -- Its own plate on the root frame, not a list painted on top of the sheet:
+    -- as a child of the sheet it inherited a translucent fill and landed on the
+    -- header, which is what the screenshot showed.
+    local menu = S.Group(GetFrame(0))
+    menu.Depth:Set(S.depth + 30)
     menu:EnableHitTest()
-    S.Layout.SetDimensions(menu, sc(250), sc(30 * table.getn(rows) + 52))
     S.settings = menu
-    menu.bg = Panel(menu, color('header'))
-    S.Layout.FillParent(menu.bg, menu)
-    menu.bg.Depth:Set(S.depth + 20)
+
+    -- Swallow clicks so a menu click never reaches the map or the sheet.
+    menu.HandleEvent = function(self, event)
+        if event.Type == 'ButtonPress' or event.Type == 'ButtonRelease' or event.Type == 'ButtonDClick' then
+            return true
+        end
+        return false
+    end
+
+    local shadow = Panel(menu, color('shadow'))
+    shadow.Depth:Set(S.depth + 29)
+    shadow:DisableHitTest()
+    menu.shadow = shadow
+
+    local bg = Panel(menu, color('menuFill'))
+    bg.Depth:Set(S.depth + 30)
+    bg:EnableHitTest()
+    bg:UseAlphaHitTest(false)
+    menu.bg = bg
+
+    local edge = Panel(menu, color('menuEdge'))
+    edge.Depth:Set(S.depth + 31)
+    edge:DisableHitTest()
+    menu.edge = edge
+
+    local head = Panel(menu, color('menuHead'))
+    head.Depth:Set(S.depth + 31)
+    head:DisableHitTest()
+    menu.head = head
+
+    local title = Text(menu, 'SETTINGS', M('smallSize'))
+    title:SetColor(color('textFaint'))
+    title.Depth:Set(S.depth + 33)
+    menu.title = title
+
+    local close = Text(menu, 'x', M('titleSize'))
+    close:SetColor(color('textDim'))
+    close:EnableHitTest()
+    close.Depth:Set(S.depth + 33)
+    close.HandleEvent = function(self, event)
+        if event.Type == 'ButtonRelease' then
+            local modifiers = event.Modifiers
+            if modifiers and modifiers.Left then
+                S.settingsOpen = false
+                RoguiRender()
+                return true
+            end
+        end
+        return false
+    end
+    menu.close = close
 
     local i
     for i = 1, table.getn(rows) do
         local row = rows[i]
-        local label = Text(menu, row.label, M('valueSize'))
-        S.Layout.AtLeftTopIn(label, menu, sc(10), sc(10 + (i - 1) * 30))
-        label:SetColor(color('textDim'))
-        label.Depth:Set(S.depth + 22)
-        local value = Text(menu, '', M('valueSize'))
-        S.Layout.AtLeftTopIn(value, menu, sc(120), sc(10 + (i - 1) * 30))
-        value:SetColor(color('accent'))
-        value.Depth:Set(S.depth + 22)
-        local button = Panel(menu, color('cell'))
-        S.Layout.SetDimensions(button, sc(250 - 20), sc(26))
-        S.Layout.AtLeftTopIn(button, menu, sc(10), sc(8 + (i - 1) * 30))
-        button.Depth:Set(S.depth + 21)
+        local button = Panel(menu, color('menuRow'))
+        button.Depth:Set(S.depth + 32)
         button:EnableHitTest()
         button:UseAlphaHitTest(false)
         button.HandleEvent = function(self, event)
-            if event.Type == 'ButtonRelease' then
+            if event.Type == 'MouseEnter' then
+                self:SetSolidColor(color('menuRowHover'))
+            elseif event.Type == 'MouseExit' then
+                self:SetSolidColor(color('menuRow'))
+            elseif event.Type == 'ButtonRelease' then
                 local modifiers = event.Modifiers
                 if modifiers and modifiers.Left then
                     CycleConfig(row.key, row.values)
@@ -832,16 +876,31 @@ local function BuildSettings()
             end
             return false
         end
+
+        local label = Text(menu, row.label, M('valueSize'))
+        label:SetColor(color('textDim'))
+        label:SetNewClipToWidth(true)
+        label.Depth:Set(S.depth + 33)
+
+        local value = Text(menu, '', M('valueSize'))
+        value:SetColor(color('accent'))
+        value.Depth:Set(S.depth + 33)
+
+        local line = Panel(menu, color('separator'))
+        line.Depth:Set(S.depth + 32)
+        line:DisableHitTest()
+
         row.value = value
         row.button = button
+        row.labelText = label
+        row.line = line
     end
     S.settingsRows = rows
 
     local reset = Text(menu, 'Reset position', M('valueSize'))
-    S.Layout.AtLeftTopIn(reset, menu, sc(10), sc(16 + table.getn(rows) * 30))
     reset:SetColor(color('accent'))
     reset:EnableHitTest()
-    reset.Depth:Set(S.depth + 22)
+    reset.Depth:Set(S.depth + 33)
     reset.HandleEvent = function(self, event)
         if event.Type == 'ButtonRelease' then
             S.config.x = nil
@@ -854,6 +913,7 @@ local function BuildSettings()
         end
         return false
     end
+    S.settingsReset = reset
     TreeVisible(menu, false)
 end
 
@@ -1216,6 +1276,59 @@ end
 
 -- ---------------------------------------------------------------- render
 
+local SETTINGS_W = 250
+local SETTINGS_ROW = 24
+
+--- Place the settings plate: beside the sheet when there is room, otherwise on
+--- the free side of it, always fully on screen and never on top of the header.
+local function LayoutSettings(sheetX, sheetY, sheetW, sheetH)
+    local menu = S.settings
+    if not menu then return end
+    local rows = S.settingsRows or {}
+    local count = table.getn(rows)
+    local width = sc(SETTINGS_W)
+    local height = sc(24 + count * SETTINGS_ROW + 28)
+    local frame = GetFrame(0)
+    local x = sheetX + sheetW + sc(6)
+    if x + width > frame.Right() then x = sheetX - width - sc(6) end
+    if x < frame.Left() then x = frame.Right() - width end
+    if x < frame.Left() then x = frame.Left() end
+    local y = sheetY
+    if y + height > frame.Bottom() then y = frame.Bottom() - height end
+    if y < frame.Top() then y = frame.Top() end
+
+    menu.Left:Set(x)
+    menu.Top:Set(y)
+    S.Layout.SetDimensions(menu, width, height)
+    S.Layout.SetDimensions(menu.shadow, width + sc(4), height + sc(5))
+    S.Layout.AtLeftTopIn(menu.shadow, menu, sc(2), sc(3))
+    S.Layout.FillParent(menu.bg, menu)
+    S.Layout.SetDimensions(menu.edge, width, sc(1))
+    S.Layout.AtLeftTopIn(menu.edge, menu, 0, 0)
+    S.Layout.SetDimensions(menu.head, width, sc(22))
+    S.Layout.AtLeftTopIn(menu.head, menu, 0, 0)
+    S.Layout.AtLeftTopIn(menu.title, menu, sc(10), sc(6))
+    S.Layout.AtRightIn(menu.close, menu, sc(10))
+    S.Layout.AtTopIn(menu.close, menu, sc(4))
+
+    local i
+    for i = 1, count do
+        local row = rows[i]
+        local top = 24 + (i - 1) * SETTINGS_ROW
+        S.Layout.SetDimensions(row.button, width - sc(12), sc(SETTINGS_ROW - 1))
+        S.Layout.AtLeftTopIn(row.button, menu, sc(6), sc(top))
+        S.Layout.SetDimensions(row.labelText, width - sc(150), sc(M('valueSize') + 4))
+        S.Layout.AtLeftTopIn(row.labelText, menu, sc(12), sc(top + 6))
+        S.Layout.AtRightIn(row.value, menu, sc(12))
+        S.Layout.AtTopIn(row.value, menu, sc(top + 6))
+        S.Layout.SetDimensions(row.line, width - sc(12), sc(1))
+        S.Layout.AtLeftTopIn(row.line, menu, sc(6), sc(top + SETTINGS_ROW - 1))
+    end
+    if S.settingsReset then
+        S.Layout.AtLeftTopIn(S.settingsReset, menu, sc(12), sc(24 + count * SETTINGS_ROW + 8))
+    end
+end
+
 local function LayoutPanel()
     local plan = S.plan
     local width, height, x, y = PanelGeometry()
@@ -1237,9 +1350,19 @@ local function LayoutPanel()
     local header = S.header
     S.Layout.SetDimensions(header, width, sc(plan.headerH))
     S.Layout.AtLeftTopIn(header, panel, 0, 0)
+    -- The right cluster (gear, collapse, pin, pager) owns the last 130 units.
+    -- Title, picks and badge only get what is left, and anything that does not
+    -- fit is dropped instead of being painted over the buttons.
+    local rightCluster = sc(132)
+    local leftRoom = width - rightCluster
+    S.Layout.SetDimensions(S.title, math.max(sc(40), leftRoom - sc(plan.padding)), sc(plan.headerH))
     S.Layout.AtLeftTopIn(S.title, header, sc(plan.padding), sc(5))
-    S.Layout.AtLeftTopIn(S.picks, header, sc(plan.padding + 82), sc(6))
-    S.Layout.AtLeftTopIn(S.badge, header, sc(plan.padding + 140), sc(7))
+    local showPicks = leftRoom >= sc(plan.padding + 82 + 56)
+    MarkHidden(S.picks, not showPicks)
+    S.Layout.AtLeftTopIn(S.picks, header, sc(plan.padding + 84), sc(6))
+    local showBadge = leftRoom >= sc(plan.padding + 150 + 96)
+    MarkHidden(S.badge, not showBadge)
+    S.Layout.AtLeftTopIn(S.badge, header, sc(plan.padding + 152), sc(7))
     S.Layout.AtRightIn(S.settingsButton, header, sc(plan.padding + 4))
     S.Layout.AtTopIn(S.settingsButton, header, sc(3))
     S.Layout.AtRightIn(S.collapseButton, header, sc(plan.padding + 26))
@@ -1258,8 +1381,7 @@ local function LayoutPanel()
     S.Layout.AtTopIn(S.pagePrev, header, sc(3))
     S.pageLabel:SetText(tostring(S.page + 1) .. '/' .. tostring(S.pageCount))
 
-    S.Layout.SetDimensions(S.settings, sc(250), sc(30 * table.getn(S.settingsRows) + 52))
-    S.Layout.AtLeftTopIn(S.settings, panel, sc(plan.padding), sc(plan.headerH + 4))
+    if S.settings then LayoutSettings(x, y, width, height) end
 
     if S.tab then LayoutTab(x, y, width, height) end
 end
@@ -1430,7 +1552,7 @@ function RoguiRender()
         LayoutPanel()
         RenderHeader()
         RenderCells()
-        if S.settings then TreeVisible(S.settings, S.settingsOpen) end
+        if S.settings then TreeVisible(S.settings, S.settingsOpen and true or false) end
         S.applied = false
         ApplyVisibility()
         if OverlayAllowed() then ShowOffer(S.payload) else RenderCards(false, false) end
@@ -1460,6 +1582,21 @@ function RoguiSettings()
     return S.config
 end
 
+--- Open or close the settings plate. One entry point for the gear button, the
+--- close cross and the tests.
+function RoguiToggleSettings(open)
+    if open == true then
+        S.settingsOpen = true
+    elseif open == false then
+        S.settingsOpen = false
+    else
+        S.settingsOpen = not S.settingsOpen
+    end
+    S.lastChange = S.clock
+    RoguiRender()
+    return S.settingsOpen
+end
+
 --- Small read-only snapshot of the panel state. Used by the smoke tests and
 --- handy in the log when a player reports "the panel is empty".
 function RoguiState()
@@ -1480,6 +1617,9 @@ function RoguiState()
         offerVisible = S.offerVisible,
         offerPending = S.offerPending,
         settingsOpen = S.settingsOpen,
+        settingsRows = table.getn(S.settingsRows or {}),
+        settingsParent = S.settings and S.settings.parent or nil,
+        settingsVisible = S.settings and S.settings.isHidden ~= true or nil,
         payloadPicks = S.payload and S.payload.picks or nil,
         className = S.payload and S.payload.className or nil,
         offerSerial = S.payload and S.payload.offerSerial or nil,

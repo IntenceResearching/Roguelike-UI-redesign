@@ -528,7 +528,7 @@ eq(payload.picks, 2, 'pushed picks survive normalisation')
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_4', version = 4 }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_5', version = 5 }
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')
@@ -712,6 +712,16 @@ eq(ui.RoguiState().tabAllowed, true, 'the edge tab comes back with the cutscene 
 eq(ui.RoguiState().offerVisible, false, 'our own offer window stays closed (cards are the mod\'s)')
 ui.RoguiToggleTab()
 eq(ui.RoguiState().tabHidden, false, 'the tab brings the sheet back')
+
+-- Settings plate: its own group on the root frame with a header, a close
+-- cross and one row per setting - the screenshot showed a bare list painted
+-- over the sheet's own header, which is what this guards against.
+eq(ui.RoguiToggleSettings(true), true, 'the gear opens the settings plate')
+local plate = ui.RoguiState()
+eq(plate.settingsRows, 9, 'the plate lists every setting')
+eq(plate.settingsParent, GetFrame(0), 'the plate lives on the root frame, not inside the sheet')
+ui.RoguiToggleSettings(false)
+eq(ui.RoguiState().settingsOpen, false, 'the close cross shuts the plate')
 
 -- Attachment: the sheet takes the slot of the mod's own panel - same top edge,
 -- same outer edge - and follows it when the mod moves its panel. This is what

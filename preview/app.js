@@ -445,19 +445,38 @@
       if (img) { img.style.width = 14 * k + 'px'; img.style.height = 14 * k + 'px'; }
     });
 
-    // settings menu
+    // settings: a plate of its own beside the sheet, with a header and a close
+    // button - not a list painted over the sheet's own header.
     els.settings.innerHTML = '';
     els.settings.classList.toggle('open', state.settingsOpen);
-    els.settings.style.left = M.padding * k + 'px';
-    els.settings.style.top = (M.headerH + 4) * k + 'px';
-    els.settings.style.width = 250 * k + 'px';
+    const menuW = 250 * k;
+    let menuX = x + width + 6 * k;
+    if (menuX + menuW > gameW) menuX = x - menuW - 6 * k;
+    if (menuX < 0) menuX = Math.max(0, gameW - menuW);
+    const menuH = (24 + 9 * 24 + 28) * k;
+    let menuY = y;
+    if (menuY + menuH > gameH) menuY = Math.max(0, gameH - menuH);
+    els.settings.style.left = menuX + 'px';
+    els.settings.style.top = menuY + 'px';
+    els.settings.style.width = menuW + 'px';
     if (state.settingsOpen) {
+      const head = document.createElement('div');
+      head.className = 'shead';
+      head.innerHTML = '<span>НАСТРОЙКИ</span>';
+      const close = document.createElement('button');
+      close.className = 'sclose';
+      close.textContent = '×';
+      close.addEventListener('click', () => { state.settingsOpen = false; render(); });
+      head.appendChild(close);
+      els.settings.appendChild(head);
       const rows = [
         ['Раскладка', LABELS[state.preset] || state.preset, () => cycle('preset', ['auto', 'wide', 'compact', 'minimal'])],
         ['Причал', LABELS[state.dock] || state.dock, () => cycle('dock', ['top', 'bottom', 'left', 'right'])],
         ['Скрытие', LABELS[state.hideMode] || state.hideMode, () => cycle('hideMode', ['follow_ui', 'idle_fade', 'always'])],
         ['Нулевые статы', state.showZeros ? 'да' : 'нет', () => { state.showZeros = !state.showZeros; state.page = 0; render(); }],
         ['Рейлы категорий', state.rails ? 'да' : 'нет', () => { state.rails = !state.rails; render(); }],
+        ['Привязка к панели мода', state.attach ? 'да' : 'нет', () => { state.attach = !state.attach; render(); }],
+        ['Свои карты', state.ownCards ? 'да' : 'нет', () => { state.ownCards = !state.ownCards; render(); }],
         ['Источник', 'Sync.RLX', () => {}],
         ['Панель мода', LABELS[state.originalPanel], () => {
           state.originalPanel = state.originalPanel === 'hide' ? 'show' : 'hide';

@@ -1,6 +1,6 @@
 """Build the distributable archive of the mod.
 
-The archive contains exactly one folder - `roguelike_ui_redesign_<version>`, the
+The archive contains exactly one folder - `roguelike_ui_redesign` - the
 uid from mod_info.lua - so that dropping it into `...\mods\` and extracting it
 gives FAF a working mod without the player renaming anything.
 
@@ -42,7 +42,10 @@ def read_uid_and_version() -> tuple[str, int]:
 
 def main() -> int:
     uid, version = read_uid_and_version()
-    folder = '%s_%d' % (uid.rsplit('_', 1)[0], version)
+    # The folder name is constant: a new version overwrites the old folder, the
+    # player never deletes or renames anything. Only `version` and the digit in
+    # `uid` change between releases.
+    folder = uid.rsplit('_', 1)[0]
 
     files = sorted(p for p in MOD.rglob('*') if p.is_file())
     if not files:

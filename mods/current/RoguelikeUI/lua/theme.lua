@@ -7,7 +7,7 @@ local colors = {
     -- A plate, not a slab: the fill is a scrim over the map rather than a solid
     -- box, and cells carry no background of their own (see cellNone) - only the
     -- 2 px category bar, the icon and the number.
-    panel        = 'c4111922',
+    panel        = 'de111922',
     panelEdge    = 'ff243544',
     header       = 'a81b2634',
     headerText   = 'ffdbe7ef',
@@ -34,6 +34,14 @@ local colors = {
     tabFill      = 'f01a2230',
     tabHover     = 'f0242f40',
     shadow       = 'a0000000',
+    -- The settings sheet: a plate of its own, opaque enough to read over the
+    -- map, with a header strip and hairlines between rows.
+    menuFill     = 'f60d131b',
+    menuEdge     = 'ff33475c',
+    menuHead     = 'ff1b2634',
+    menuRow      = '00ffffff',
+    menuRowHover = '1affffff',
+    separator    = '1affffff',
     demoBadge    = 'ffffc95c',
 }
 
