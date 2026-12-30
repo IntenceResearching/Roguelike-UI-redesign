@@ -45,6 +45,10 @@ function RoguiDefaults()
         -- Hidden by the edge tab, not by the game UI: the player asked for a
         -- clear map and expects the little arrow to bring the panel back.
         tabHidden = false,
+        -- Demo feed. OFF by default: without Roguelike Mode the mod draws
+        -- nothing at all instead of inventing numbers. Only a developer profile
+        -- (or the test suite) turns this on to see the layout without the mod.
+        demo = false,
     }
 end
 
@@ -73,6 +77,7 @@ function RoguiSanitize(stored)
     if stored.tabHidden == true or stored.tabHidden == false then config.tabHidden = stored.tabHidden end
     if stored.rails == true or stored.rails == false then config.rails = stored.rails end
     if stored.attach == true or stored.attach == false then config.attach = stored.attach end
+    if stored.demo == true or stored.demo == false then config.demo = stored.demo end
     if stored.ownCards == true or stored.ownCards == false then config.ownCards = stored.ownCards end
     if type(stored.rows) == 'number' and stored.rows >= 1 and stored.rows <= 4 then
         config.rows = math.floor(stored.rows)

@@ -1054,6 +1054,7 @@ end
 function Create(metadata)
     if S.panel or S.destroyed then return end
     S.metadata = metadata
+    S.dormant = false
     local location = metadata.location
 
     S.catalog = import(location .. '/lua/catalog.lua')
@@ -1067,6 +1068,10 @@ function Create(metadata)
     -- is a no-op and the provider falls back to the demo feed.
     S.provider.RoguiTakeover()
 
+    -- Is Roguelike Mode here at all? Everything this mod draws is that mod's
+    -- data in another shape, so the answer decides whether we build anything.
+    S.modPresent = S.provider.RoguiModPresent() == true
+
     S.UI = import('/lua/ui/uiutil.lua')
     S.Layout = import('/lua/maui/layouthelpers.lua')
     S.Tooltip = import('/lua/ui/game/tooltip.lua')
@@ -1076,6 +1081,16 @@ function Create(metadata)
 
     S.language = rawget(_G, '__language') or 'us'
     S.config = S.prefs.RoguiLoad()
+
+    -- Without Roguelike Mode there is nothing to draw: no panel, no tab, no work
+    -- behind the scenes. The demo feed exists for the test suite and for looking
+    -- at the layout in a sandbox, and it is off in a player profile.
+    if not S.modPresent and S.config.demo ~= true then
+        S.dormant = true
+        LOG('Roguelike Mode (roguelike-mode-v32) is not enabled: staying dormant -'
+            .. ' no panel, no tab, no stats. Enable the two mods together.')
+        return
+    end
     S.collapsed = S.config.collapsed == true
     S.page = S.config.page or 0
 
@@ -1662,5 +1677,7 @@ function RoguiState()
         rerolls = S.payload and S.payload.offerInfo and S.payload.offerInfo.rerolls or nil,
         bridge = S.provider and S.provider.RoguiBridgeStatus() or nil,
         failures = S.failures,
+        dormant = S.dormant == true,
+        modPresent = S.modPresent == true,
     }
 end

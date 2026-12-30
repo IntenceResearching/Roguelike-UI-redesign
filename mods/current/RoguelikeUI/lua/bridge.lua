@@ -556,6 +556,15 @@ function PanelRect()
     return slot
 end
 
+--- Is Roguelike Mode actually mounted and enabled?
+--- Read from the same discovery path the takeover uses (its modules are only
+--- importable when the mod is active), so "present" means "we can really read
+--- its state", not "some mod with a similar name is selected".
+function Presence()
+    local modules = originalModules()
+    return type(modules.stat) == 'table'
+end
+
 --- Replace the mod's panel builders with capture-only stubs. Nothing is written
 --- to disk; these are the module environments FAF already loaded.
 function Install(catalog)

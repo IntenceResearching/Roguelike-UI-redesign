@@ -571,7 +571,18 @@ eq(payload.picks, 2, 'pushed picks survive normalisation')
 
 -- ------------------------------------------------------------ panel
 
-local metadata = { location = MOD, uid = 'roguelike_ui_redesign_9', version = 9 }
+local metadata = { location = MOD, uid = 'roguelike_ui_redesign_10', version = 10 }
+-- Without Roguelike Mode there is nothing to draw, and the mod must not invent
+-- numbers in a player profile: no panel, no tab, no demo feed unless the profile
+-- asks for it. (The demo switch is what this suite runs on.)
+prefsStore.profile.profiles.test.roguelike_ui_redesign = { demo = false }
+ui.Create(metadata)
+eq(ui.RoguiState().ready, false, 'no roguelike mode and no demo: nothing is built')
+eq(ui.RoguiState().dormant, true, 'the mod reports itself dormant')
+eq(ui.RoguiState().modPresent, false, 'and says the roguelike mod is absent')
+eq(ui.RoguiState().cells, 0, 'no cells are created while dormant')
+
+prefsStore.profile.profiles.test.roguelike_ui_redesign = { demo = true }
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')

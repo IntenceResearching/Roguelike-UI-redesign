@@ -200,6 +200,16 @@ function RoguiTakeover()
     return ok
 end
 
+--- Is Roguelike Mode present? The panel only exists when it is (or when the
+--- developer demo feed is switched on in the profile).
+function RoguiModPresent()
+    local bridge = bridgeModule()
+    if not bridge or type(bridge.Presence) ~= 'function' then return false end
+    local ok, present = pcall(bridge.Presence)
+    if ok then return present == true end
+    return false
+end
+
 --- Called from the UserSync hook: read the mod's state for this beat.
 --- Returns true when the payload changed and the panel should repaint.
 function RoguiSync(sync)
