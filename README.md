@@ -35,10 +35,14 @@ docs/                         DESIGN, INTEGRATION, ENGINE-NOTES, EVIDENCE
 
 ## Скачать
 
-Готовый архив мода: [Releases](https://github.com/IntenceResearching/Roguelike-UI-redesign/releases)
-(`RoguelikeUI-<версия>.zip`, внутри одна папка `roguelike_ui_redesign_<версия>` —
-распаковать в `...\mods\`). Собрать самому: `python3 tools/make_archive.py`
-(архив кладётся в `dist/`, в git не попадает).
+Готовый архив: `releases/RoguelikeUI-1.zip` в этом репозитории (52 файла,
+53 КиБ). Внутри одна папка `roguelike_ui_redesign_1` — распаковать в
+`...\my games\Gas Powered Games\Supreme Commander Forged Alliance\mods\`,
+должно получиться `mods\roguelike_ui_redesign_1\mod_info.lua`.
+Происхождение и контрольная сумма — `releases/README.md`.
+
+Собрать самому: `python3 tools/make_archive.py` (архив кладётся в `dist/`,
+в git не попадает; в `releases/` лежит уже собранный).
 
 В архив идёт только наш мод. Копии UI-файлов оригинала из `reference/` в него
 **не попадают** — они принадлежат Nuggets; скрипт сборки это проверяет.
