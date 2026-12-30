@@ -12,47 +12,54 @@
   const M = {
     cellW: 46, cellH: 50, gapX: 4, gapY: 4,
     padding: 8, headerH: 22, railH: 15, iconTop: 5, valueTop: 29,
-    cardW: 168, cardH: 200, cardGap: 6,
+    cardW: 168, cardH: 236, cardGap: 6, cardLines: 6,
   };
 
+  // Values in the same shape lua/bridge.lua produces: percent stats as
+  // fractions, splash/veterancy as absolute levels, kill progress as have/need.
   const DEMO_STATS = {
-    land_health: 0.35, land_damage: 0.12, land_rof: 0.06, land_range: 0.09,
-    land_projspeed: 0.15, land_splash: 0, land_speed: 0.05,
-    navy_health: 0.20, navy_damage: 0.10, navy_rof: 0, navy_range: 0.04,
-    navy_projspeed: 0, navy_splash: 0.07, navy_speed: -0.05,
-    air_health: 0.18, air_damage: 0, air_rof: 0.08, air_range: 0,
-    air_projspeed: 0.22, air_splash: 0, air_speed: -0.04,
-    structures_health: 0.45, structures_damage: 0, structures_rof: 0,
-    structures_range: 0.12, structures_splash: 0, structures_buildpower: 0.20,
-    drops_dropsize: 3, drops_dropinterval: 45,
-    economy_mass: 0.15, economy_energy: -0.06, economy_buildpower: 0.20,
-    special_regen: 0.08, special_shield: 0.10,
-    acu_health: 0.25, acu_damage: 0.10, acu_rof: 0, acu_range: 0.05,
-    acu_regen: 0, acu_buildpower: 0.15,
+    land_health: 0.35, land_damage: 0.12, land_range: 0.09, land_speed: 0.05,
+    land_rof: 0.06, land_aoe: 3, land_vet: 2, land_cost: -0.06,
+    air_health: 0.18, air_damage: 0.10, air_range: 0, air_rof: 0.08,
+    air_aoe: 0, air_vet: 0, air_cost: 0.04,
+    navy_health: 0.20, navy_damage: 0.10, navy_range: 0.04, navy_speed: -0.05,
+    navy_rof: 0, navy_aoe: 2, navy_vet: 1, navy_cost: 0,
+    structures_health: 0.45, structures_damage: 0, structures_range: 0.12,
+    structures_rof: 0, structures_aoe: 2, structures_buildpower: 0.20,
+    structures_cost: -0.03,
+    shields_strength: 0.25, shields_regen: 0.10, shields_size: 0.15,
+    economy_massprod: 0.15, economy_energyprod: -0.06,
+    economy_income: 1.5, economy_masstotal: 4000,
+    regen_flat: 4, regen_pct: 0.08,
+    acu_health: 0.25, acu_damage: 0.10, acu_range: 0.05, acu_speed: 0,
+    acu_rof: 0, acu_aoe: 0, acu_buildpower: 0.15,
+    special_spawned: 12, special_killline: { have: 34, need: 60 },
   };
 
+  // The mod's sim sends card text as finished strings (detail/detailNeg in
+  // Sync.RLX.Offers), so they cannot be translated by this mod. The mock shows
+  // them exactly as they will appear in game.
   const OFFER = [
     {
-      title: { ru: 'Усиленные плиты', us: 'Reinforced Plating' },
-      category: 'land', rarity: 'rare',
+      title: 'Reinforced Plating', category: 'land', rarity: 'rare',
       lines: [
-        { text: { ru: '+18% прочности земли', us: '+18% land health' }, tone: 'good' },
-        { text: { ru: '−6% скорости земли', us: '−6% land speed' }, tone: 'bad' },
+        { text: 'Land health +18%', tone: 'good' },
+        { text: 'Land speed -6%', tone: 'bad' },
       ],
     },
     {
-      title: { ru: 'Учения заряжающих', us: 'Autoloader Drill' },
-      category: 'land', rarity: 'uncommon',
+      title: 'Autoloader Drill', category: 'land', rarity: 'uncommon',
       lines: [
-        { text: { ru: '+9% скорострельности земли', us: '+9% land rate of fire' }, tone: 'good' },
+        { text: 'Land rate of fire +9%', tone: 'good' },
+        { text: 'Rate of fire costs triple: the card gives less', tone: 'note' },
       ],
     },
     {
-      title: { ru: 'Орбитальный склад', us: 'Orbital Cache' },
-      category: 'drops', rarity: 'legendary',
+      title: 'Orbital Cache', category: 'economy', rarity: 'legendary',
       lines: [
-        { text: { ru: '+2 юнита за дроп', us: '+2 units per drop' }, tone: 'good' },
-        { text: { ru: '−10% прихода энергии', us: '−10% energy income' }, tone: 'bad' },
+        { text: 'Instantly gain 500 mass', tone: 'good' },
+        { text: 'Spawn 8 x T2 Land', tone: 'good' },
+        { text: 'Energy production -10%', tone: 'bad' },
       ],
     },
   ];
@@ -61,6 +68,7 @@
     auto: 'авто', wide: 'широкая', compact: 'компакт', minimal: 'минимум',
     top: 'сверху', bottom: 'снизу', left: 'слева', right: 'справа',
     follow_ui: 'вместе с HUD', idle_fade: 'по простою', always: 'всегда',
+    hide: 'скрыта', show: 'показана',
   };
 
   const RARITY = {
@@ -70,7 +78,8 @@
 
   const CAT_COLOR = {
     land: '#9fd18a', navy: '#6fb8e8', air: '#b6a3ef', structures: '#d5c184',
-    drops: '#e2a06a', economy: '#7fd9c4', special: '#e08ac0', acu: '#8fb8ff',
+    shields: '#a89af6', economy: '#7fd9c4', regen: '#96e2aa',
+    special: '#e08ac0', acu: '#8fb8ff',
   };
 
   const state = {
@@ -81,6 +90,8 @@
     x: null, y: null,
     stats: Object.assign({}, DEMO_STATS),
     picks: 7,
+    rerolls: 2,
+    originalPanel: 'hide',
     offerTaken: false,
     lastInteraction: 0,
     hovering: false,
@@ -103,23 +114,64 @@
 
   // ------------------------------------------------------------ helpers
 
-  const text = (pair) => (pair && (state.lang === 'ru' ? (pair.ru || pair.us) : (pair.us || pair.ru))) || '';
+  // Card text arrives from the mod as finished strings; catalogue texts are
+  // { us, ru } pairs. Both go through here.
+  const text = (pair) => {
+    if (pair === undefined || pair === null) return '';
+    if (typeof pair === 'string') return pair;
+    return (state.lang === 'ru' ? (pair.ru || pair.us) : (pair.us || pair.ru)) || '';
+  };
   const categoryById = {};
   CAT.categories.forEach((category) => { categoryById[category.id] = category; });
 
-  function formatValue(stat, value) {
-    if (value === undefined || value === null) return '?';
-    if (stat.kind === 'absolute') return String(value);
-    const rounded = Math.round(Math.abs(value) * 100);
-    const sign = value > 0 ? '+' : value < 0 ? '−' : '';
-    return sign + rounded + '%';
+  const EPSILON = 0.0005;
+
+  function trimNumber(value) {
+    const rounded = Math.round(value * 10) / 10;
+    return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
   }
 
-  function tone(value) {
+  // Mirrors RoguiFormatValue in lua/catalog.lua.
+  function formatValue(stat, value) {
+    if (stat.na) return 'n/a';
+    if (value === undefined || value === null) return '-';
+    if (stat.kind === 'killline') {
+      if (!value || !value.need) return '-';
+      return Math.floor(value.have) + '/' + Math.floor(value.need);
+    }
+    if (typeof value !== 'number') return '?';
+    if (stat.kind === 'percent' || stat.kind === 'cost') {
+      if (Math.abs(value) < EPSILON) return '-';
+      return (value < 0 ? '−' : '+') + trimNumber(Math.abs(value) * 100) + '%';
+    }
+    if (stat.kind === 'signed') {
+      if (Math.abs(value) < EPSILON) return '-';
+      return (value < 0 ? '−' : '+') + trimNumber(Math.abs(value));
+    }
+    if (stat.kind === 'income') {
+      if (value <= EPSILON) return '-';
+      return '+' + value.toFixed(1) + '/s';
+    }
+    if (stat.kind === 'count') {
+      if (value <= 0) return '-';
+      return String(Math.floor(value));
+    }
+    return String(value);
+  }
+
+  // Mirrors RoguiValueTone in lua/catalog.lua: a cost discount is good news.
+  function tone(value, stat) {
+    if (stat && stat.na) return 'na';
+    if (value === undefined || value === null) return 'unknown';
+    if (stat && stat.kind === 'killline') {
+      if (!value || !value.need) return 'unknown';
+      return value.have >= value.need ? 'good' : 'zero';
+    }
     if (typeof value !== 'number') return 'unknown';
-    if (value > 0) return 'good';
-    if (value < 0) return 'bad';
-    return 'zero';
+    if (Math.abs(value) < EPSILON) return 'zero';
+    let negative = value < 0;
+    if (stat && stat.invert) negative = !negative;
+    return negative ? 'bad' : 'good';
   }
 
   function presetFor(designWidth, requested) {
@@ -329,7 +381,11 @@
         ['Причал', LABELS[state.dock] || state.dock, () => cycle('dock', ['top', 'bottom', 'left', 'right'])],
         ['Скрытие', LABELS[state.hideMode] || state.hideMode, () => cycle('hideMode', ['follow_ui', 'idle_fade', 'always'])],
         ['Нулевые статы', state.showZeros ? 'да' : 'нет', () => { state.showZeros = !state.showZeros; state.page = 0; render(); }],
-        ['Источник', 'demo', () => {}],
+        ['Источник', 'Sync.RLX', () => {}],
+        ['Панель мода', LABELS[state.originalPanel], () => {
+          state.originalPanel = state.originalPanel === 'hide' ? 'show' : 'hide';
+          render();
+        }],
       ];
       rows.forEach((row) => {
         const div = document.createElement('div');
@@ -376,7 +432,9 @@
       const val = document.createElement('span');
       val.className = 'value';
       val.textContent = formatValue(slot.cell, value);
-      val.style.color = 'var(--' + tone(value) + ')';
+      const cellTone = tone(value, slot.cell);
+      val.style.color = 'var(--' + cellTone + ')';
+      if (cellTone === 'na') val.classList.add('tone-na');
       val.style.fontSize = Math.max(7, 11 * k) + 'px';
       val.style.bottom = Math.max(1, 3 * k) + 'px';
       cell.appendChild(val);
@@ -428,6 +486,16 @@
     const show = state.offer && !state.offerTaken && panelVisible && !queued;
     els.cards.classList.toggle('shown', show);
     els.cards.innerHTML = '';
+    if (state.offer && !state.offerTaken && state.rerolls > 0) {
+      const chip = document.createElement('div');
+      chip.className = 'reroll';
+      chip.textContent = 'REROLL ' + state.rerolls;
+      chip.addEventListener('click', () => {
+        state.rerolls -= 1;
+        render();
+      });
+      els.cards.appendChild(chip);
+    }
     if (!state.offer || state.offerTaken) return;
     OFFER.forEach((card) => {
       const el = document.createElement('div');
@@ -457,7 +525,7 @@
       name.textContent = text(card.title);
       el.appendChild(name);
 
-      card.lines.forEach((line) => {
+      card.lines.slice(0, M.cardLines).forEach((line) => {
         const l = document.createElement('div');
         l.className = 'line ' + line.tone;
         l.textContent = text(line.text);

@@ -10,19 +10,19 @@ window.ROGUI_CATALOG = {
       }
     },
     {
-      "id": "navy",
-      "icon": "cat_navy",
-      "name": {
-        "us": "Navy",
-        "ru": "Флот"
-      }
-    },
-    {
       "id": "air",
       "icon": "cat_air",
       "name": {
         "us": "Air",
         "ru": "Авиация"
+      }
+    },
+    {
+      "id": "navy",
+      "icon": "cat_navy",
+      "name": {
+        "us": "Navy",
+        "ru": "Флот"
       }
     },
     {
@@ -34,11 +34,11 @@ window.ROGUI_CATALOG = {
       }
     },
     {
-      "id": "drops",
-      "icon": "cat_drops",
+      "id": "shields",
+      "icon": "cat_shield",
       "name": {
-        "us": "Unit drops",
-        "ru": "Дропы"
+        "us": "Shields",
+        "ru": "Щиты"
       }
     },
     {
@@ -50,11 +50,11 @@ window.ROGUI_CATALOG = {
       }
     },
     {
-      "id": "special",
-      "icon": "cat_special",
+      "id": "regen",
+      "icon": "cat_regen",
       "name": {
-        "us": "Special",
-        "ru": "Особое"
+        "us": "Regen",
+        "ru": "Регенерация"
       }
     },
     {
@@ -64,6 +64,14 @@ window.ROGUI_CATALOG = {
         "us": "ACU",
         "ru": "КДУ"
       }
+    },
+    {
+      "id": "special",
+      "icon": "cat_special",
+      "name": {
+        "us": "Special",
+        "ru": "Особое"
+      }
     }
   ],
   "stats": [
@@ -72,13 +80,15 @@ window.ROGUI_CATALOG = {
       "category": "land",
       "icon": "health",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Health",
         "ru": "Прочность"
       },
       "desc": {
-        "us": "Hit points of every unit in this category. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
-        "ru": "Прочность всех юнитов этой категории. Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
+        "us": "Hit points of every LAND unit. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
+        "ru": "Прочность всех юнитов этой категории (земли). Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
       }
     },
     {
@@ -86,27 +96,15 @@ window.ROGUI_CATALOG = {
       "category": "land",
       "icon": "damage",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Damage",
         "ru": "Урон"
       },
       "desc": {
-        "us": "Damage per shot of every weapon on these units.",
-        "ru": "Урон за выстрел у каждого оружия этих юнитов."
-      }
-    },
-    {
-      "id": "land_rof",
-      "category": "land",
-      "icon": "rof",
-      "kind": "percent",
-      "name": {
-        "us": "Rate of fire",
-        "ru": "Скорострельность"
-      },
-      "desc": {
-        "us": "Shots per second. Rate of fire is worth roughly three times health per point, so a rate-of-fire card is usually a smaller number.",
-        "ru": "Выстрелов в секунду. Скорострельность стоит примерно втрое дороже прочности, поэтому карта на неё даёт меньшее число."
+        "us": "Damage per shot of every weapon on these units (LAND).",
+        "ru": "Урон за выстрел у каждого оружия (земли)."
       }
     },
     {
@@ -114,41 +112,15 @@ window.ROGUI_CATALOG = {
       "category": "land",
       "icon": "range",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Range",
         "ru": "Дальность"
       },
       "desc": {
         "us": "Weapon range. The range ring on the map grows with this value.",
-        "ru": "Дальность оружия. Кольцо дальности на карте растёт вместе с этим значением."
-      }
-    },
-    {
-      "id": "land_projspeed",
-      "category": "land",
-      "icon": "projspeed",
-      "kind": "percent",
-      "name": {
-        "us": "Projectile speed",
-        "ru": "Скорость снаряда"
-      },
-      "desc": {
-        "us": "How fast projectiles travel. Does not change damage or range.",
-        "ru": "Скорость полёта снарядов. Не меняет ни урон, ни дальность."
-      }
-    },
-    {
-      "id": "land_splash",
-      "category": "land",
-      "icon": "splash",
-      "kind": "percent",
-      "name": {
-        "us": "Splash radius",
-        "ru": "Радиус разлёта"
-      },
-      "desc": {
-        "us": "Radius of area damage. Ground fire on the map shows the real radius.",
-        "ru": "Радиус урона по площади. Разметка на земле показывает реальный радиус."
+        "ru": "Дальность оружия (земли). Кольцо дальности на карте растёт вместе со значением."
       }
     },
     {
@@ -156,111 +128,79 @@ window.ROGUI_CATALOG = {
       "category": "land",
       "icon": "speed",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
-        "us": "Move speed",
-        "ru": "Скорость хода"
+        "us": "Speed",
+        "ru": "Скорость"
       },
       "desc": {
         "us": "Movement speed of these units.",
-        "ru": "Скорость передвижения этих юнитов."
+        "ru": "Скорость передвижения (земли)."
       }
     },
     {
-      "id": "navy_health",
-      "category": "navy",
-      "icon": "health",
-      "kind": "percent",
-      "name": {
-        "us": "Health",
-        "ru": "Прочность"
-      },
-      "desc": {
-        "us": "Hit points of every unit in this category. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
-        "ru": "Прочность всех юнитов этой категории. Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
-      }
-    },
-    {
-      "id": "navy_damage",
-      "category": "navy",
-      "icon": "damage",
-      "kind": "percent",
-      "name": {
-        "us": "Damage",
-        "ru": "Урон"
-      },
-      "desc": {
-        "us": "Damage per shot of every weapon on these units.",
-        "ru": "Урон за выстрел у каждого оружия этих юнитов."
-      }
-    },
-    {
-      "id": "navy_rof",
-      "category": "navy",
+      "id": "land_rof",
+      "category": "land",
       "icon": "rof",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Rate of fire",
         "ru": "Скорострельность"
       },
       "desc": {
-        "us": "Shots per second. Rate of fire is worth roughly three times health per point, so a rate-of-fire card is usually a smaller number.",
-        "ru": "Выстрелов в секунду. Скорострельность стоит примерно втрое дороже прочности, поэтому карта на неё даёт меньшее число."
+        "us": "Shots per second. Rate of fire is the expensive stat: one point of it is worth about three points of health, so a card gives a smaller number here.",
+        "ru": "Выстрелов в секунду (земли). Скорострельность — дорогой стат: одно очко примерно равно трём очкам прочности, поэтому карта даёт здесь меньшее число."
       }
     },
     {
-      "id": "navy_range",
-      "category": "navy",
-      "icon": "range",
-      "kind": "percent",
-      "name": {
-        "us": "Range",
-        "ru": "Дальность"
-      },
-      "desc": {
-        "us": "Weapon range. The range ring on the map grows with this value.",
-        "ru": "Дальность оружия. Кольцо дальности на карте растёт вместе с этим значением."
-      }
-    },
-    {
-      "id": "navy_projspeed",
-      "category": "navy",
-      "icon": "projspeed",
-      "kind": "percent",
-      "name": {
-        "us": "Projectile speed",
-        "ru": "Скорость снаряда"
-      },
-      "desc": {
-        "us": "How fast projectiles travel. Does not change damage or range.",
-        "ru": "Скорость полёта снарядов. Не меняет ни урон, ни дальность."
-      }
-    },
-    {
-      "id": "navy_splash",
-      "category": "navy",
+      "id": "land_aoe",
+      "category": "land",
       "icon": "splash",
-      "kind": "percent",
+      "kind": "signed",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Splash radius",
         "ru": "Радиус разлёта"
       },
       "desc": {
-        "us": "Radius of area damage. Ground fire on the map shows the real radius.",
-        "ru": "Радиус урона по площади. Разметка на земле показывает реальный радиус."
+        "us": "Splash radius. Ground fire on the map shows the real radius, including this bonus.",
+        "ru": "Радиус разлёта (земли). Разметка на земле показывает реальный радиус с учётом бонуса."
       }
     },
     {
-      "id": "navy_speed",
-      "category": "navy",
-      "icon": "speed",
-      "kind": "percent",
+      "id": "land_vet",
+      "category": "land",
+      "icon": "vet",
+      "kind": "signed",
+      "na": false,
+      "invert": false,
       "name": {
-        "us": "Move speed",
-        "ru": "Скорость хода"
+        "us": "Spawn veterancy",
+        "ru": "Ветеран при спавне"
       },
       "desc": {
-        "us": "Movement speed of these units.",
-        "ru": "Скорость передвижения этих юнитов."
+        "us": "Veterancy levels granted to newly built units of this category. Free veterancy means more health and damage from the first second.",
+        "ru": "Уровни ветерана, которые получают только что построенные юниты (земли). Бесплатный ветеран — больше прочности и урона с первой секунды."
+      }
+    },
+    {
+      "id": "land_cost",
+      "category": "land",
+      "icon": "cost",
+      "kind": "cost",
+      "na": false,
+      "invert": true,
+      "name": {
+        "us": "Build cost",
+        "ru": "Стоимость"
+      },
+      "desc": {
+        "us": "Net change of build cost for this category, after cost cards and the cost-increase lobby option. Lower is better: a discount is negative here and green.",
+        "ru": "Итоговое изменение стоимости постройки (земли), с учётом карт стоимости и лобби-опции удорожания. Меньше — лучше: скидка отрицательная и зелёная."
       }
     },
     {
@@ -268,13 +208,15 @@ window.ROGUI_CATALOG = {
       "category": "air",
       "icon": "health",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Health",
         "ru": "Прочность"
       },
       "desc": {
-        "us": "Hit points of every unit in this category. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
-        "ru": "Прочность всех юнитов этой категории. Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
+        "us": "Hit points of every AIR unit. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
+        "ru": "Прочность всех юнитов этой категории (авиации). Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
       }
     },
     {
@@ -282,27 +224,15 @@ window.ROGUI_CATALOG = {
       "category": "air",
       "icon": "damage",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Damage",
         "ru": "Урон"
       },
       "desc": {
-        "us": "Damage per shot of every weapon on these units.",
-        "ru": "Урон за выстрел у каждого оружия этих юнитов."
-      }
-    },
-    {
-      "id": "air_rof",
-      "category": "air",
-      "icon": "rof",
-      "kind": "percent",
-      "name": {
-        "us": "Rate of fire",
-        "ru": "Скорострельность"
-      },
-      "desc": {
-        "us": "Shots per second. Rate of fire is worth roughly three times health per point, so a rate-of-fire card is usually a smaller number.",
-        "ru": "Выстрелов в секунду. Скорострельность стоит примерно втрое дороже прочности, поэтому карта на неё даёт меньшее число."
+        "us": "Damage per shot of every weapon on these units (AIR).",
+        "ru": "Урон за выстрел у каждого оружия (авиации)."
       }
     },
     {
@@ -310,55 +240,223 @@ window.ROGUI_CATALOG = {
       "category": "air",
       "icon": "range",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Range",
         "ru": "Дальность"
       },
       "desc": {
         "us": "Weapon range. The range ring on the map grows with this value.",
-        "ru": "Дальность оружия. Кольцо дальности на карте растёт вместе с этим значением."
-      }
-    },
-    {
-      "id": "air_projspeed",
-      "category": "air",
-      "icon": "projspeed",
-      "kind": "percent",
-      "name": {
-        "us": "Projectile speed",
-        "ru": "Скорость снаряда"
-      },
-      "desc": {
-        "us": "How fast projectiles travel. Does not change damage or range.",
-        "ru": "Скорость полёта снарядов. Не меняет ни урон, ни дальность."
-      }
-    },
-    {
-      "id": "air_splash",
-      "category": "air",
-      "icon": "splash",
-      "kind": "percent",
-      "name": {
-        "us": "Splash radius",
-        "ru": "Радиус разлёта"
-      },
-      "desc": {
-        "us": "Radius of area damage. Ground fire on the map shows the real radius.",
-        "ru": "Радиус урона по площади. Разметка на земле показывает реальный радиус."
+        "ru": "Дальность оружия (авиации). Кольцо дальности на карте растёт вместе со значением."
       }
     },
     {
       "id": "air_speed",
       "category": "air",
       "icon": "speed",
-      "kind": "percent",
+      "kind": "na",
+      "na": true,
+      "invert": false,
       "name": {
-        "us": "Move speed",
-        "ru": "Скорость хода"
+        "us": "Speed",
+        "ru": "Скорость"
+      },
+      "desc": {
+        "us": "Air units are deliberately excluded from speed buffs, so no card can change this row. It exists so the absence is visible rather than a missing cell.",
+        "ru": "Авиация намеренно исключена из бонусов скорости: ни одна карта не меняет эту строку. Ячейка существует, чтобы отсутствие было видно, а не выглядело пропуском."
+      }
+    },
+    {
+      "id": "air_rof",
+      "category": "air",
+      "icon": "rof",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Rate of fire",
+        "ru": "Скорострельность"
+      },
+      "desc": {
+        "us": "Shots per second. Rate of fire is the expensive stat: one point of it is worth about three points of health, so a card gives a smaller number here.",
+        "ru": "Выстрелов в секунду (авиации). Скорострельность — дорогой стат: одно очко примерно равно трём очкам прочности, поэтому карта даёт здесь меньшее число."
+      }
+    },
+    {
+      "id": "air_aoe",
+      "category": "air",
+      "icon": "splash",
+      "kind": "signed",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Splash radius",
+        "ru": "Радиус разлёта"
+      },
+      "desc": {
+        "us": "Splash radius. Ground fire on the map shows the real radius, including this bonus.",
+        "ru": "Радиус разлёта (авиации). Разметка на земле показывает реальный радиус с учётом бонуса."
+      }
+    },
+    {
+      "id": "air_vet",
+      "category": "air",
+      "icon": "vet",
+      "kind": "signed",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Spawn veterancy",
+        "ru": "Ветеран при спавне"
+      },
+      "desc": {
+        "us": "Veterancy levels granted to newly built units of this category. Free veterancy means more health and damage from the first second.",
+        "ru": "Уровни ветерана, которые получают только что построенные юниты (авиации). Бесплатный ветеран — больше прочности и урона с первой секунды."
+      }
+    },
+    {
+      "id": "air_cost",
+      "category": "air",
+      "icon": "cost",
+      "kind": "cost",
+      "na": false,
+      "invert": true,
+      "name": {
+        "us": "Build cost",
+        "ru": "Стоимость"
+      },
+      "desc": {
+        "us": "Net change of build cost for this category, after cost cards and the cost-increase lobby option. Lower is better: a discount is negative here and green.",
+        "ru": "Итоговое изменение стоимости постройки (авиации), с учётом карт стоимости и лобби-опции удорожания. Меньше — лучше: скидка отрицательная и зелёная."
+      }
+    },
+    {
+      "id": "navy_health",
+      "category": "navy",
+      "icon": "health",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Health",
+        "ru": "Прочность"
+      },
+      "desc": {
+        "us": "Hit points of every NAVY unit. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
+        "ru": "Прочность всех юнитов этой категории (флота). Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
+      }
+    },
+    {
+      "id": "navy_damage",
+      "category": "navy",
+      "icon": "damage",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Damage",
+        "ru": "Урон"
+      },
+      "desc": {
+        "us": "Damage per shot of every weapon on these units (NAVY).",
+        "ru": "Урон за выстрел у каждого оружия (флота)."
+      }
+    },
+    {
+      "id": "navy_range",
+      "category": "navy",
+      "icon": "range",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Range",
+        "ru": "Дальность"
+      },
+      "desc": {
+        "us": "Weapon range. The range ring on the map grows with this value.",
+        "ru": "Дальность оружия (флота). Кольцо дальности на карте растёт вместе со значением."
+      }
+    },
+    {
+      "id": "navy_speed",
+      "category": "navy",
+      "icon": "speed",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Speed",
+        "ru": "Скорость"
       },
       "desc": {
         "us": "Movement speed of these units.",
-        "ru": "Скорость передвижения этих юнитов."
+        "ru": "Скорость передвижения (флота)."
+      }
+    },
+    {
+      "id": "navy_rof",
+      "category": "navy",
+      "icon": "rof",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Rate of fire",
+        "ru": "Скорострельность"
+      },
+      "desc": {
+        "us": "Shots per second. Rate of fire is the expensive stat: one point of it is worth about three points of health, so a card gives a smaller number here.",
+        "ru": "Выстрелов в секунду (флота). Скорострельность — дорогой стат: одно очко примерно равно трём очкам прочности, поэтому карта даёт здесь меньшее число."
+      }
+    },
+    {
+      "id": "navy_aoe",
+      "category": "navy",
+      "icon": "splash",
+      "kind": "signed",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Splash radius",
+        "ru": "Радиус разлёта"
+      },
+      "desc": {
+        "us": "Splash radius. Ground fire on the map shows the real radius, including this bonus.",
+        "ru": "Радиус разлёта (флота). Разметка на земле показывает реальный радиус с учётом бонуса."
+      }
+    },
+    {
+      "id": "navy_vet",
+      "category": "navy",
+      "icon": "vet",
+      "kind": "signed",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Spawn veterancy",
+        "ru": "Ветеран при спавне"
+      },
+      "desc": {
+        "us": "Veterancy levels granted to newly built units of this category. Free veterancy means more health and damage from the first second.",
+        "ru": "Уровни ветерана, которые получают только что построенные юниты (флота). Бесплатный ветеран — больше прочности и урона с первой секунды."
+      }
+    },
+    {
+      "id": "navy_cost",
+      "category": "navy",
+      "icon": "cost",
+      "kind": "cost",
+      "na": false,
+      "invert": true,
+      "name": {
+        "us": "Build cost",
+        "ru": "Стоимость"
+      },
+      "desc": {
+        "us": "Net change of build cost for this category, after cost cards and the cost-increase lobby option. Lower is better: a discount is negative here and green.",
+        "ru": "Итоговое изменение стоимости постройки (флота), с учётом карт стоимости и лобби-опции удорожания. Меньше — лучше: скидка отрицательная и зелёная."
       }
     },
     {
@@ -366,13 +464,15 @@ window.ROGUI_CATALOG = {
       "category": "structures",
       "icon": "health",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Health",
         "ru": "Прочность"
       },
       "desc": {
-        "us": "Hit points of every unit in this category. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
-        "ru": "Прочность всех юнитов этой категории. Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
+        "us": "Hit points of every BASE unit. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
+        "ru": "Прочность всех юнитов этой категории (построек). Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
       }
     },
     {
@@ -380,27 +480,15 @@ window.ROGUI_CATALOG = {
       "category": "structures",
       "icon": "damage",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Damage",
         "ru": "Урон"
       },
       "desc": {
-        "us": "Damage per shot of every weapon on these units.",
-        "ru": "Урон за выстрел у каждого оружия этих юнитов."
-      }
-    },
-    {
-      "id": "structures_rof",
-      "category": "structures",
-      "icon": "rof",
-      "kind": "percent",
-      "name": {
-        "us": "Rate of fire",
-        "ru": "Скорострельность"
-      },
-      "desc": {
-        "us": "Shots per second. Rate of fire is worth roughly three times health per point, so a rate-of-fire card is usually a smaller number.",
-        "ru": "Выстрелов в секунду. Скорострельность стоит примерно втрое дороже прочности, поэтому карта на неё даёт меньшее число."
+        "us": "Damage per shot of every weapon on these units (BASE).",
+        "ru": "Урон за выстрел у каждого оружия (построек)."
       }
     },
     {
@@ -408,27 +496,47 @@ window.ROGUI_CATALOG = {
       "category": "structures",
       "icon": "range",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Range",
         "ru": "Дальность"
       },
       "desc": {
         "us": "Weapon range. The range ring on the map grows with this value.",
-        "ru": "Дальность оружия. Кольцо дальности на карте растёт вместе с этим значением."
+        "ru": "Дальность оружия (построек). Кольцо дальности на карте растёт вместе со значением."
       }
     },
     {
-      "id": "structures_splash",
+      "id": "structures_rof",
+      "category": "structures",
+      "icon": "rof",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Rate of fire",
+        "ru": "Скорострельность"
+      },
+      "desc": {
+        "us": "Shots per second. Rate of fire is the expensive stat: one point of it is worth about three points of health, so a card gives a smaller number here.",
+        "ru": "Выстрелов в секунду (построек). Скорострельность — дорогой стат: одно очко примерно равно трём очкам прочности, поэтому карта даёт здесь меньшее число."
+      }
+    },
+    {
+      "id": "structures_aoe",
       "category": "structures",
       "icon": "splash",
-      "kind": "percent",
+      "kind": "signed",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Splash radius",
         "ru": "Радиус разлёта"
       },
       "desc": {
-        "us": "Radius of area damage. Ground fire on the map shows the real radius.",
-        "ru": "Радиус урона по площади. Разметка на земле показывает реальный радиус."
+        "us": "Splash radius. Ground fire on the map shows the real radius, including this bonus.",
+        "ru": "Радиус разлёта (построек). Разметка на земле показывает реальный радиус с учётом бонуса."
       }
     },
     {
@@ -436,111 +544,175 @@ window.ROGUI_CATALOG = {
       "category": "structures",
       "icon": "buildpower",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Build power",
         "ru": "Скорость постройки"
       },
       "desc": {
-        "us": "Build power of everything you own that builds, including engineers, factories, mass extractors and radar.",
-        "ru": "Скорость постройки у всего, что у тебя строит: инженеры, заводы, массы, радары."
+        "us": "Build power of everything you own that builds: engineers, factories, mass extractors and radar.",
+        "ru": "Скорость постройки у всего, что строит: инженеры, заводы, экстракторы массы, радары."
       }
     },
     {
-      "id": "drops_dropsize",
-      "category": "drops",
-      "icon": "dropsize",
-      "kind": "absolute",
+      "id": "structures_cost",
+      "category": "structures",
+      "icon": "cost",
+      "kind": "cost",
+      "na": false,
+      "invert": true,
       "name": {
-        "us": "Squad size",
-        "ru": "Размер отряда"
+        "us": "Build cost",
+        "ru": "Стоимость"
       },
       "desc": {
-        "us": "How many units arrive with one reinforcement drop.",
-        "ru": "Сколько юнитов приходит в одном дропе подкрепления."
+        "us": "Net change of build cost for this category, after cost cards and the cost-increase lobby option. Lower is better: a discount is negative here and green.",
+        "ru": "Итоговое изменение стоимости постройки (построек), с учётом карт стоимости и лобби-опции удорожания. Меньше — лучше: скидка отрицательная и зелёная."
       }
     },
     {
-      "id": "drops_dropinterval",
-      "category": "drops",
-      "icon": "dropinterval",
-      "kind": "absolute",
+      "id": "shields_strength",
+      "category": "shields",
+      "icon": "shield",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
-        "us": "Drop interval",
-        "ru": "Интервал дропа"
+        "us": "Shield strength",
+        "ru": "Прочность щита"
       },
       "desc": {
-        "us": "Time between reinforcement drops. Lower is better.",
-        "ru": "Время между дропами подкрепления. Меньше — лучше."
+        "us": "Shield hit points. Shields ignore domains: they sit on structures, land units and a few air units, so the mod reports them in one section.",
+        "ru": "Прочность щитов. Щиты не привязаны к домену: они есть у построек, части земли и пары воздушных юнитов, поэтому мод держит их отдельной секцией."
       }
     },
     {
-      "id": "economy_mass",
+      "id": "shields_regen",
+      "category": "shields",
+      "icon": "regen",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Shield regeneration",
+        "ru": "Регенерация щита"
+      },
+      "desc": {
+        "us": "How fast a shield restores itself.",
+        "ru": "Как быстро щит восстанавливается."
+      }
+    },
+    {
+      "id": "shields_size",
+      "category": "shields",
+      "icon": "shield_size",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Shield radius",
+        "ru": "Радиус щита"
+      },
+      "desc": {
+        "us": "Shield radius: a bigger bubble covers more of your army.",
+        "ru": "Радиус щита: больший купол накрывает больше армии."
+      }
+    },
+    {
+      "id": "economy_massprod",
       "category": "economy",
       "icon": "mass",
       "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Mass production",
+        "ru": "Производство массы"
+      },
+      "desc": {
+        "us": "Mass production multiplier for your extractors and fabricators.",
+        "ru": "Множитель производства массы: экстракторы и фабрикаторы."
+      }
+    },
+    {
+      "id": "economy_energyprod",
+      "category": "economy",
+      "icon": "energy",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Energy production",
+        "ru": "Производство энергии"
+      },
+      "desc": {
+        "us": "Energy production multiplier.",
+        "ru": "Множитель производства энергии."
+      }
+    },
+    {
+      "id": "economy_income",
+      "category": "economy",
+      "icon": "income",
+      "kind": "income",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Mass income",
         "ru": "Приход массы"
       },
       "desc": {
-        "us": "Mass income multiplier. Applied to your extractors and mass fabricators.",
-        "ru": "Множитель прихода массы. Действует на экстракторы и фабрикаторы массы."
+        "us": "Permanent mass per second from permanent-income cards.",
+        "ru": "Постоянная масса в секунду от карт постоянного дохода."
       }
     },
     {
-      "id": "economy_energy",
+      "id": "economy_masstotal",
       "category": "economy",
-      "icon": "energy",
-      "kind": "percent",
+      "icon": "mass_total",
+      "kind": "count",
+      "na": false,
+      "invert": false,
       "name": {
-        "us": "Energy income",
-        "ru": "Приход энергии"
+        "us": "Mass granted",
+        "ru": "Выдано массы"
       },
       "desc": {
-        "us": "Energy income multiplier.",
-        "ru": "Множитель прихода энергии."
+        "us": "Total mass handed to you instantly by cards this game.",
+        "ru": "Сколько массы карты выдали мгновенно за эту игру."
       }
     },
     {
-      "id": "economy_buildpower",
-      "category": "economy",
-      "icon": "buildpower",
-      "kind": "percent",
+      "id": "regen_flat",
+      "category": "regen",
+      "icon": "regen_flat",
+      "kind": "signed",
+      "na": false,
+      "invert": false,
       "name": {
-        "us": "Build power",
-        "ru": "Скорость постройки"
+        "us": "Flat regen",
+        "ru": "Плоская регенерация"
       },
       "desc": {
-        "us": "Build power of everything you own that builds, including engineers, factories, mass extractors and radar.",
-        "ru": "Скорость постройки у всего, что у тебя строит: инженеры, заводы, массы, радары."
+        "us": "Health restored per second, flat bonus.",
+        "ru": "Прочность в секунду, плоская прибавка."
       }
     },
     {
-      "id": "special_regen",
-      "category": "special",
-      "icon": "regen",
+      "id": "regen_pct",
+      "category": "regen",
+      "icon": "pct",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
-        "us": "Health regen",
-        "ru": "Регенерация"
+        "us": "pct",
+        "ru": "pct"
       },
       "desc": {
-        "us": "Health restored per second. Percentage regeneration stacks and compounds.",
-        "ru": "Прочность в секунду. Процентная регенерация складывается и перемножается."
-      }
-    },
-    {
-      "id": "special_shield",
-      "category": "special",
-      "icon": "shield",
-      "kind": "percent",
-      "name": {
-        "us": "Shield",
-        "ru": "Щит"
-      },
-      "desc": {
-        "us": "Shield hit points and shield regeneration of shielded units.",
-        "ru": "Прочность щитов и их регенерация у юнитов со щитом."
+        "us": "",
+        "ru": ""
       }
     },
     {
@@ -548,13 +720,15 @@ window.ROGUI_CATALOG = {
       "category": "acu",
       "icon": "health",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Health",
         "ru": "Прочность"
       },
       "desc": {
-        "us": "Hit points of every unit in this category. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
-        "ru": "Прочность всех юнитов этой категории. Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
+        "us": "Hit points of every ACU unit. Applies to finished units only: a unit under construction keeps its base scale until it completes.",
+        "ru": "Прочность всех юнитов этой категории (КДУ). Действует только на достроенные юниты: недострой держит базовое значение, пока не завершится."
       }
     },
     {
@@ -562,27 +736,15 @@ window.ROGUI_CATALOG = {
       "category": "acu",
       "icon": "damage",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Damage",
         "ru": "Урон"
       },
       "desc": {
-        "us": "Damage per shot of every weapon on these units.",
-        "ru": "Урон за выстрел у каждого оружия этих юнитов."
-      }
-    },
-    {
-      "id": "acu_rof",
-      "category": "acu",
-      "icon": "rof",
-      "kind": "percent",
-      "name": {
-        "us": "Rate of fire",
-        "ru": "Скорострельность"
-      },
-      "desc": {
-        "us": "Shots per second. Rate of fire is worth roughly three times health per point, so a rate-of-fire card is usually a smaller number.",
-        "ru": "Выстрелов в секунду. Скорострельность стоит примерно втрое дороже прочности, поэтому карта на неё даёт меньшее число."
+        "us": "Damage per shot of every weapon on these units (ACU).",
+        "ru": "Урон за выстрел у каждого оружия (КДУ)."
       }
     },
     {
@@ -590,27 +752,63 @@ window.ROGUI_CATALOG = {
       "category": "acu",
       "icon": "range",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Range",
         "ru": "Дальность"
       },
       "desc": {
         "us": "Weapon range. The range ring on the map grows with this value.",
-        "ru": "Дальность оружия. Кольцо дальности на карте растёт вместе с этим значением."
+        "ru": "Дальность оружия (КДУ). Кольцо дальности на карте растёт вместе со значением."
       }
     },
     {
-      "id": "acu_regen",
+      "id": "acu_speed",
       "category": "acu",
-      "icon": "regen",
+      "icon": "speed",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
-        "us": "Health regen",
-        "ru": "Регенерация"
+        "us": "Speed",
+        "ru": "Скорость"
       },
       "desc": {
-        "us": "Health restored per second. Percentage regeneration stacks and compounds.",
-        "ru": "Прочность в секунду. Процентная регенерация складывается и перемножается."
+        "us": "Movement speed of these units.",
+        "ru": "Скорость передвижения (КДУ)."
+      }
+    },
+    {
+      "id": "acu_rof",
+      "category": "acu",
+      "icon": "rof",
+      "kind": "percent",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Rate of fire",
+        "ru": "Скорострельность"
+      },
+      "desc": {
+        "us": "Shots per second. Rate of fire is the expensive stat: one point of it is worth about three points of health, so a card gives a smaller number here.",
+        "ru": "Выстрелов в секунду (КДУ). Скорострельность — дорогой стат: одно очко примерно равно трём очкам прочности, поэтому карта даёт здесь меньшее число."
+      }
+    },
+    {
+      "id": "acu_aoe",
+      "category": "acu",
+      "icon": "splash",
+      "kind": "signed",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Splash radius",
+        "ru": "Радиус разлёта"
+      },
+      "desc": {
+        "us": "Splash radius. Ground fire on the map shows the real radius, including this bonus.",
+        "ru": "Радиус разлёта (КДУ). Разметка на земле показывает реальный радиус с учётом бонуса."
       }
     },
     {
@@ -618,13 +816,47 @@ window.ROGUI_CATALOG = {
       "category": "acu",
       "icon": "buildpower",
       "kind": "percent",
+      "na": false,
+      "invert": false,
       "name": {
         "us": "Build power",
         "ru": "Скорость постройки"
       },
       "desc": {
-        "us": "Build power of everything you own that builds, including engineers, factories, mass extractors and radar.",
-        "ru": "Скорость постройки у всего, что у тебя строит: инженеры, заводы, массы, радары."
+        "us": "Build power of everything you own that builds: engineers, factories, mass extractors and radar.",
+        "ru": "Скорость постройки у всего, что строит: инженеры, заводы, экстракторы массы, радары."
+      }
+    },
+    {
+      "id": "special_spawned",
+      "category": "special",
+      "icon": "spawned",
+      "kind": "count",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Units spawned",
+        "ru": "Заспавнено юнитов"
+      },
+      "desc": {
+        "us": "Units delivered to you by drop cards and loot trucks.",
+        "ru": "Сколько юнитов вам выдали карты дропов и грузовики."
+      }
+    },
+    {
+      "id": "special_killline",
+      "category": "special",
+      "icon": "killline",
+      "kind": "killline",
+      "na": false,
+      "invert": false,
+      "name": {
+        "us": "Mass to next pick",
+        "ru": "Массы до выбора"
+      },
+      "desc": {
+        "us": "Kill progress towards the next pick when picks are earned by kills. Empty when that lobby option is off.",
+        "ru": "Прогресс убийств до следующего выбора, когда выбор даётся за убийства. Пусто, если эта опция лобби выключена."
       }
     }
   ]

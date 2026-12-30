@@ -19,6 +19,8 @@ local colors = {
     bad          = 'ffff8a80',
     zero         = 'ff8fa0ad',
     unknown      = 'ff6b7a86',
+    note         = 'ffc8b273',
+    na           = 'ff5a6874',
     text         = 'ffe3edf4',
     textDim      = 'ff9fb0bc',
     textFaint    = 'ff67798a',
@@ -73,7 +75,8 @@ local metrics = {
     maxRowsCompact = 2,
     maxRowsMinimal = 1,
     cardW        = 168,
-    cardH        = 210,
+    cardH        = 236,
+    cardLines    = 6,
     cardGap      = 6,
 }
 
@@ -108,5 +111,10 @@ end
 
 --- User-selectable enumerations, in cycling order.
 function RoguiEnums()
-    return { presets = presets, hideModes = hideModes, docks = docks }
+    return {
+        presets = presets,
+        hideModes = hideModes,
+        docks = docks,
+        originalPanels = { 'hide', 'show' },
+    }
 end

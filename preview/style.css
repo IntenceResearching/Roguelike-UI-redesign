@@ -14,6 +14,8 @@
   --bad: #ff8a80;
   --zero: #8fa0ad;
   --unknown: #6b7a86;
+  --note: #c8b273;
+  --na: #5a6874;
   --cat-land: #9fd18a;
   --cat-navy: #6fb8e8;
   --cat-air: #b6a3ef;
@@ -315,7 +317,7 @@ body {
 }
 .rogui-cards.shown { display: flex; }
 .card {
-  width: 168px; height: 200px;
+  width: 168px; height: 236px; overflow: hidden;
   background: #182029;
   border: 1px solid var(--card-edge, #33465a);
   position: relative;
@@ -333,5 +335,14 @@ body {
 .card .line { font-size: 10.5px; }
 .card .line.good { color: var(--good); }
 .card .line.bad { color: var(--bad); }
+.card .line.note { color: var(--note); font-style: italic; }
+.cell .value.tone-na { color: var(--na); }
+.cards .reroll {
+  position: absolute; right: 10px; top: 6px;
+  font-size: 9px; letter-spacing: 0.08em; color: var(--accent, #57c7d9);
+  border: 1px solid rgba(87, 199, 217, 0.4); border-radius: 4px;
+  padding: 2px 6px; cursor: pointer;
+}
+.cards .reroll:hover { background: rgba(87, 199, 217, 0.15); }
 .card .foot { margin-top: auto; font-size: 9px; color: var(--text-faint); }
 .card.queued { opacity: 0.4; filter: grayscale(0.6); }

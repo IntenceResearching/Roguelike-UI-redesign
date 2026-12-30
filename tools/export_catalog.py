@@ -56,6 +56,8 @@ def main() -> int:
             'category': stat['category'],
             'icon': stat['icon'],
             'kind': stat['kind'],
+            'na': bool(stat['na']),
+            'invert': bool(stat['invert']),
             'name': {'us': stat['name']['us'], 'ru': stat['name']['ru']},
             'desc': {'us': stat['desc']['us'], 'ru': stat['desc']['ru']},
         })

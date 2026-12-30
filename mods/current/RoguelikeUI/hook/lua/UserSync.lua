@@ -1,8 +1,9 @@
--- Sync hook: lets a bridge (or the roguelike mod itself) push a payload that
--- is picked up immediately instead of on the panel's own timer.
+-- Sync hook: hands the panel the state that only exists for one frame.
 --
--- Two entry points are checked, cheapest first:
---   * Sync.RoguelikeUI      - a table written by a sim/UI companion
+--   * Sync.RLX       - Roguelike Mode's own published state (lua/bridge.lua
+--                      reads it; the engine clears Sync after the frame, so
+--                      this hook is the only reliable place to look)
+--   * Sync.RoguelikeUI - a table written by an optional companion
 --   * RoguelikeUI.Push(...) - a function call from anywhere in the UI env
 
 do
@@ -34,9 +35,12 @@ do
             local sync = rawget(_G, 'Sync')
             if type(sync) ~= 'table' then return end
             local payload = sync.RoguelikeUI
-            if payload == nil then return end
+            local rlx = sync.RLX
+            if payload == nil and rlx == nil then return end
             local ok, err = pcall(function()
                 if not ui then ui = import(path .. '/lua/ui.lua') end
+                -- RoguiUpdate with no argument reads Sync.RLX itself through the
+                -- bridge; the optional payload is still honoured.
                 ui.RoguiUpdate(payload)
             end)
             if not ok then report(err) end

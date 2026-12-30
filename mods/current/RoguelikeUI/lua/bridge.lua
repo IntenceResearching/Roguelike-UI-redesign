@@ -1,37 +1,552 @@
--- The bridge: the only file to touch when wiring this redesign to Roguelike
--- Mode. `Read(sync)` is called once a second with the UI `Sync` table (the
--- table the sim publishes) and must return a payload or false.
+-- The bridge to Roguelike Mode (uid "roguelike-mode-v32", folder
+-- /mods/roguelikemode). Written against the mod's own source, not against a
+-- guess:
 --
--- Payload shape (docs/INTEGRATION.md has the full description):
---   {
---     stats = { land_health = 0.35, drops_dropsize = 3, ... },  -- cell id -> value
---     picks = 7,
---     offerSerial = 12,                 -- bump when a NEW offer arrives
---     offer = { { title = {...}, category = 'land', rarity = 'rare',
---                 lines = { { text = {...}, tone = 'good' } } }, ... },
---   }
+--   Sync.RLX.Stats[army]   pct[DOMAIN][STAT], cost[DOMAIN], bp[STAT],
+--                          vet[DOMAIN], income, massTotal, spawned, picks,
+--                          class, classDesc, classfx
+--   Sync.RLX.Tick          nextIn, killHave[army], killNeed[army], killsOn, ...
+--   Sync.RLX.Offers[army]  seq, rev, cards, ends, rerolls, rerollMode, twice
+--   Sync.RLX.Picked[army]  the card just taken
 --
--- Where to look in the roguelike mod (it is a sim mod, so its UI half has the
--- numbers): inside the folder FAF put in
---   ...\my games\Gas Powered Games\Supreme Commander Forged Alliance\mods\<uid>\
--- open its UI files and grep for `Sync`, `SimCallback`, `OnSync` or the name of
--- its stats window. Whatever table it hands its own panel is exactly what
--- belongs here. Example for a mod that publishes Sync.RogueModeStats:
+-- where DOMAIN is LAND / AIR / NAVY / BASE / ACU / SHIELD / MASS / ENERGY /
+-- HEALTHREGEN / COST and STAT is HEALTH / DAMAGE / RANGE / SPEED / ROF / AOE /
+-- STRENGTH / REGEN / SIZE / PRODUCTION / BUILT / etc. Percent values arrive in
+-- percent units (35 means +35 percent); this file converts them to fractions so
+-- the panel formatter stays dumb.
 --
---   function Read(sync)
---       if type(sync) ~= 'table' or type(sync.RogueModeStats) ~= 'table' then return false end
---       local raw = sync.RogueModeStats
---       return {
---           stats = raw.buffs,          -- keys must match lua/catalog.lua ids
---           picks = raw.picks,
---           offerSerial = raw.offerId,
---           offer = raw.offer,
---       }
---   end
+-- The file does three jobs:
+--   1. Read(sync, catalog) -> payload, signature   (data, cached between beats)
+--   2. Install(catalog)                             (take over the mod's panels)
+--   3. Pick(index) / Reroll()                       (send the choice back)
 --
--- Returning false is safe and means "no data": the panel then falls back to
--- the discovery path and finally to the badged demo feed.
+-- Everything is read-only towards the mod's files on disk. What it replaces are
+-- the module *environments*, in memory only, and only until the player asks for
+-- the original panel back.
+--
+-- Engine rules: strict globals through rawget, no sim API in the UI except
+-- SimCallback, Lua 5.0 only (no '#', no '%', no goto, no string.match).
 
-function Read(sync)
+local RLX_ROOT = '/mods/roguelikemode/'
+
+local state = {
+    catalog = false,
+    stats = false,       -- last Sync.RLX.Stats, all armies
+    tick = false,
+    offers = false,
+    picked = false,
+    current = false,     -- offer info of the payload currently on screen
+    offerAt = 0,
+    answered = false,    -- seq already answered
+    sig = '',
+    installed = false,
+    wantsOriginal = false,
+    originalRoot = false,
+    originalHidden = false,
+    lastFind = -100,
+    failureLogged = false,
+    clock = 0,
+}
+
+local CARD_CATEGORY = {
+    Land = 'land',
+    Air = 'air',
+    Navy = 'navy',
+    ACU = 'acu',
+    Structures = 'structures',
+    Economy = 'economy',
+    ['Shields & Regen'] = 'shields',
+}
+
+local HEADER_TEXTS = {
+    LAND = true, AIR = true, NAVY = true, STRUCTURES = true,
+    SHIELDS = true, ECONOMY = true, REGENERATION = true, ACU = true, SPECIAL = true,
+}
+
+local function log(message)
+    local logger = rawget(_G, 'LOG')
+    if logger then logger('[ROGUI] ' .. message) end
+end
+
+local function warn(message)
+    local warner = rawget(_G, 'WARN')
+    if warner then warner('[ROGUI] ' .. message) end
+end
+
+-- Engine globals are looked up inside the pcall body on purpose: under strict
+-- globals an unknown name throws on lookup, and only the body is protected.
+local function focusArmy()
+    local ok, army = pcall(function() return GetFocusArmy() end)
+    if ok and type(army) == 'number' and army ~= -1 then return army end
     return false
+end
+
+local function isReplay()
+    local ok, replay = pcall(function() return SessionIsReplay() end)
+    if ok then return replay == true end
+    return false
+end
+
+local function hisModule(name)
+    local ok, module = pcall(import, RLX_ROOT .. name)
+    if ok and type(module) == 'table' then return module end
+    return false
+end
+
+--- Percent value from the mod, converted to the fraction the formatter wants.
+local function fraction(value)
+    if type(value) ~= 'number' then return nil end
+    return value / 100
+end
+
+local function readSource(entry, st, tick, army)
+    local source = entry.source
+    if not source then return nil end
+    local kind = source.kind
+
+    if kind == 'pct' or kind == 'aoe' or kind == 'bp' then
+        if type(st) ~= 'table' then return nil end
+        if kind == 'bp' then
+            local block = st.bp
+            local value = block and block[source.stat]
+            if type(value) ~= 'number' then return 0 end
+            return fraction(value)
+        end
+        local pct = st.pct
+        local domainBlock = pct and pct[source.domain]
+        local value = domainBlock and domainBlock[source.stat]
+        if type(value) ~= 'number' then return 0 end
+        if kind == 'aoe' then return value end
+        return fraction(value)
+    end
+
+    if kind == 'vet' then
+        if type(st) ~= 'table' then return nil end
+        local value = st.vet and st.vet[source.domain]
+        if type(value) ~= 'number' then return 0 end
+        return math.floor(value)
+    end
+
+    if kind == 'cost' then
+        if type(st) ~= 'table' then return nil end
+        local value = st.cost and st.cost[source.domain]
+        if type(value) ~= 'number' then return 0 end
+        return fraction(value)
+    end
+
+    if kind == 'raw' then
+        if type(st) ~= 'table' then return nil end
+        local value = st[source.field]
+        if type(value) ~= 'number' then return 0 end
+        return value
+    end
+
+    if kind == 'tick' then
+        if type(tick) ~= 'table' or tick.killsOn ~= 1 or not army then return false end
+        local have = tick.killHave and tick.killHave[army]
+        local need = tick.killNeed and tick.killNeed[army]
+        if type(need) ~= 'number' or need <= 0 then return false end
+        return { have = have or 0, need = need }
+    end
+
+    return nil
+end
+
+local function cardLines(card)
+    local out = {}
+    local detail = card.detail
+    local negative = card.detailNeg
+    if type(detail) ~= 'table' then return out end
+    local i
+    for i = 1, table.getn(detail) do
+        local flag = type(negative) == 'table' and negative[i] or nil
+        local tone = 'good'
+        if flag == 1 then tone = 'bad' elseif flag == 2 then tone = 'note' end
+        local text = detail[i]
+        if type(text) == 'string' and text ~= '' then
+            table.insert(out, { text = text, tone = tone })
+        end
+    end
+    return out
+end
+
+local function offerCards(offer)
+    local out = {}
+    local cards = offer and offer.cards
+    if type(cards) ~= 'table' then return false end
+    local i
+    for i = 1, table.getn(cards) do
+        local card = cards[i]
+        if type(card) == 'table' then
+            local rarity = 'common'
+            if type(card.rarity) == 'string' then rarity = string.lower(card.rarity) end
+            table.insert(out, {
+                id = card.id,
+                title = card.name or '?',
+                category = CARD_CATEGORY[card.category] or nil,
+                categoryLabel = type(card.category) == 'string' and card.category or nil,
+                rarity = rarity,
+                wild = card.wild == 1 or card.rarity == 'WILD',
+                desc = card.desc,
+                lines = cardLines(card),
+            })
+        end
+    end
+    if table.getn(out) == 0 then return false end
+    return out
+end
+
+--- Build the panel payload out of the last published state.
+local function buildPayload()
+    if not state.stats then return false end
+    local catalog = state.catalog
+    if not catalog then return false end
+    local army = focusArmy()
+    local st = army and state.stats[army] or false
+
+    local values = {}
+    local signature = {}
+    local stats = catalog.RoguiStats()
+    local i
+    for i = 1, table.getn(stats) do
+        local entry = stats[i]
+        local value = readSource(entry, st, state.tick, army)
+        if value ~= false and value ~= nil then
+            values[entry.id] = value
+            if type(value) == 'table' then
+                signature[i] = 'k' .. tostring(value.have) .. '/' .. tostring(value.need)
+            else
+                signature[i] = 'v' .. tostring(value)
+            end
+        else
+            signature[i] = '-'
+        end
+    end
+
+    local offer = false
+    local offerInfo = false
+    local serial = nil
+    if army and state.offers then
+        local entry = state.offers[army]
+        if type(entry) == 'table' and entry.seq ~= nil and entry.seq ~= state.answered then
+            local cards = offerCards(entry)
+            if cards then
+                offer = cards
+                serial = entry.seq * 1000 + (entry.rev or 0)
+                offerInfo = {
+                    seq = entry.seq,
+                    rev = entry.rev or 0,
+                    rerolls = entry.rerolls or 0,
+                    ends = entry.ends,
+                    twice = entry.twice or 0,
+                    cards = table.getn(cards),
+                }
+            end
+        end
+    end
+
+    local picks = st and st.picks or nil
+    local payload = {
+        origin = 'rlx',
+        stats = values,
+        picks = type(picks) == 'number' and picks or nil,
+        offer = offer,
+        offerSerial = serial,
+        offerInfo = offerInfo,
+        className = st and st.class or nil,
+        classDesc = st and st.classDesc or nil,
+        army = army or nil,
+    }
+
+    table.insert(signature, 'p' .. tostring(picks))
+    table.insert(signature, 'o' .. tostring(serial))
+    table.insert(signature, 'c' .. tostring(payload.className))
+    table.insert(signature, 'a' .. tostring(army))
+    return payload, table.concat(signature, '|')
+end
+
+-- ------------------------------------------------------------------ public
+
+--- Read the mod's published state. Returns payload, signature; either may be
+--- false when the mod is not installed or has published nothing yet.
+function Read(sync, catalog)
+    if catalog then state.catalog = catalog end
+    if type(sync) == 'table' then
+        local rlx = sync.RLX
+        if type(rlx) == 'table' then
+            if type(rlx.Stats) == 'table' then state.stats = rlx.Stats end
+            if type(rlx.Tick) == 'table' then state.tick = rlx.Tick end
+            if type(rlx.Offers) == 'table' then state.offers = rlx.Offers end
+            if type(rlx.Picked) == 'table' then state.picked = rlx.Picked end
+        end
+    end
+    if not state.stats then return false, false end
+    local payload, signature = buildPayload()
+    if not payload then return false, false end
+    if payload.offerInfo and payload.offerInfo.seq ~= state.currentSeq then
+        state.currentSeq = payload.offerInfo.seq
+        state.current = payload.offerInfo
+        state.offerAt = state.clock
+    end
+    state.sig = signature
+    return payload, signature
+end
+
+--- Remember that the player answered an offer, so a heartbeat republish that
+--- still carries the open offer does not bring the window back.
+function MarkAnswered(serial)
+    if type(serial) ~= 'number' then return end
+    local seq = math.floor(serial / 1000)
+    state.answered = seq
+    state.currentSeq = nil
+    state.current = false
+end
+
+--- Send the pick to the sim through the mod's own callback.
+function Pick(index)
+    local offer = state.current
+    local army = focusArmy()
+    if not offer or not army then return false end
+    if isReplay() then return false end
+    -- The mod arms its own window after a short delay so a click aimed at the
+    -- map cannot land on a card that just appeared. Same idea here.
+    if state.clock - (state.offerAt or 0) < 0.4 then return false end
+    local ok = pcall(function()
+        SimCallback({ Func = 'RLX_Pick', Args = {
+            army = army,
+            seq = offer.seq,
+            choice = index,
+            twice = 0,
+        } })
+    end)
+    if ok then
+        state.answered = offer.seq
+        state.current = false
+        state.currentSeq = nil
+        log('pick seq=' .. tostring(offer.seq) .. ' choice=' .. tostring(index))
+    else
+        warn('pick failed for seq ' .. tostring(offer.seq))
+    end
+    return ok
+end
+
+--- Ask for a reroll of the open offer, if the lobby allows rerolls.
+function Reroll()
+    local offer = state.current
+    local army = focusArmy()
+    if not offer or not army then return false end
+    if isReplay() then return false end
+    if state.clock - (state.offerAt or 0) < 0.4 then return false end
+    local ok = pcall(function()
+        SimCallback({ Func = 'RLX_Reroll', Args = { army = army, seq = offer.seq } })
+    end)
+    if not ok then warn('reroll failed for seq ' .. tostring(offer.seq)) end
+    return ok
+end
+
+--- Offer currently on screen (for the UI: rerolls, deadline).
+function CurrentOffer()
+    return state.current
+end
+
+--- Called by the panel's frame tick, only to age the arm delay.
+function Tick(delta)
+    state.clock = state.clock + (delta or 0)
+end
+
+-- ------------------------------------------------------------- takeover
+
+--- A destroyed MAUI control throws on any method call.
+local function isAlive(control)
+    if not control then return false end
+    local ok = pcall(function() return control.Left() end)
+    return ok
+end
+
+local function parentOf(control)
+    local ok, parent = pcall(function() return control:GetParent() end)
+    if ok then return parent end
+    return nil
+end
+
+local function textOf(control)
+    if type(control.GetText) ~= 'function' then return nil end
+    local ok, text = pcall(control.GetText, control)
+    if ok and type(text) == 'string' then return text end
+    return nil
+end
+
+--- The mod's own stat panel is a Bitmap on the root frame. It has no exported
+--- handle, so it is recognised by its section headers ('- LAND', '+ NAVY', ...)
+--- and the search walks up from the header text to the control that hangs off
+--- the root frame. Our own panel never draws those strings, so this cannot
+--- match itself.
+local function findOriginalPanel()
+    local ok, frame = pcall(function() return GetFrame(0) end)
+    if not ok then return false end
+    local found = false
+    pcall(function()
+        frame:ApplyFunction(function(control)
+            if found then return end
+            local text = textOf(control)
+            if text then
+                local label = text
+                local first = string.sub(label, 1, 2)
+                if first == '- ' or first == '+ ' then
+                    label = string.sub(label, 3)
+                end
+                if HEADER_TEXTS[label] then
+                    local node = control
+                    local parent = parentOf(node)
+                    local depth = 0
+                    while parent ~= nil and parent ~= frame and depth < 12 do
+                        node = parent
+                        parent = parentOf(node)
+                        depth = depth + 1
+                    end
+                    if parent == frame then found = node end
+                end
+            end
+        end)
+    end)
+    return found
+end
+
+local function setTreeHidden(root, hidden)
+    if not root then return end
+    pcall(function()
+        root:ApplyFunction(function(control)
+            if hidden then
+                control:Hide()
+            else
+                control:Show()
+            end
+        end)
+    end)
+end
+
+local function originalModules()
+    return {
+        stat = hisModule('modules/ui/stat_panel.lua'),
+        offer = hisModule('modules/ui/offer_panel.lua'),
+    }
+end
+
+local statOriginal = { init = false, onStats = false, onTick = false }
+local offerOriginal = { onOffers = false }
+
+--- Replace the mod's panel builders with capture-only stubs. Nothing is written
+--- to disk; these are the module environments FAF already loaded.
+function Install(catalog)
+    if catalog then state.catalog = catalog end
+    if state.installed then return true end
+    local modules = originalModules()
+    if not modules.stat then
+        if not state.failureLogged then
+            state.failureLogged = true
+            log('roguelikemode not found: running on the demo feed')
+        end
+        return false
+    end
+
+    local stat = modules.stat
+    if type(stat.OnStats) == 'function' then
+        statOriginal.onStats = stat.OnStats
+        stat.OnStats = function(stats)
+            if type(stats) == 'table' then state.stats = stats end
+            if state.wantsOriginal and statOriginal.onStats then
+                pcall(statOriginal.onStats, stats)
+            end
+        end
+    end
+    if type(stat.OnTick) == 'function' then
+        statOriginal.onTick = stat.OnTick
+        stat.OnTick = function(tick)
+            if type(tick) == 'table' then state.tick = tick end
+            if state.wantsOriginal and statOriginal.onTick then
+                pcall(statOriginal.onTick, tick)
+            end
+        end
+    end
+    if type(stat.Init) == 'function' then
+        statOriginal.init = stat.Init
+        stat.Init = function()
+            if state.wantsOriginal and statOriginal.init then
+                pcall(statOriginal.init)
+            end
+        end
+    end
+
+    local offer = modules.offer
+    if type(offer) == 'table' and type(offer.OnOffers) == 'function' then
+        offerOriginal.onOffers = offer.OnOffers
+        offer.OnOffers = function(offers)
+            if type(offers) == 'table' then state.offers = offers end
+            if state.wantsOriginal and offerOriginal.onOffers then
+                pcall(offerOriginal.onOffers, offers)
+            else
+                -- The redesign draws the cards itself; keep the mod's window
+                -- out of the way instead of showing two offers.
+                pcall(offer.Hide)
+            end
+        end
+    end
+
+    state.installed = true
+    log('bridge installed (stat panel taken over)')
+    return true
+end
+
+--- Hide or restore the mod's own stat panel. `true` hands control back to the
+--- mod: its Init/OnStats run again from that moment.
+function SetOriginal(wanted, clock)
+    state.wantsOriginal = wanted == true
+    state.clock = clock or state.clock
+    if state.wantsOriginal then
+        if state.originalRoot then
+            setTreeHidden(state.originalRoot, false)
+        end
+        if statOriginal.init then pcall(statOriginal.init) end
+        if state.stats and statOriginal.onStats then pcall(statOriginal.onStats, state.stats) end
+        if state.tick and statOriginal.onTick then pcall(statOriginal.onTick, state.tick) end
+        state.originalHidden = false
+        log('original panel restored')
+    else
+        local root = state.originalRoot or findOriginalPanel()
+        state.originalRoot = root
+        setTreeHidden(root, true)
+        state.originalHidden = root ~= false
+        if root then log('original panel hidden') end
+    end
+    return state.originalHidden
+end
+
+--- Called from the panel tick: keeps the original panel hidden if the mod
+--- rebuilt it (its OnStats is stubbed, but a late Init can still slip through).
+function EnforceOriginal(clock)
+    state.clock = clock or state.clock
+    if state.wantsOriginal then return false end
+    if clock - state.lastFind < 2 then return false end
+    state.lastFind = clock
+    local root = state.originalRoot
+    if root and isAlive(root) then
+        setTreeHidden(root, true)
+        return true
+    end
+    local found = findOriginalPanel()
+    if found then
+        state.originalRoot = found
+        setTreeHidden(found, true)
+        log('original panel hidden')
+        return true
+    end
+    state.originalRoot = false
+    return false
+end
+
+--- Diagnostic line for the settings menu.
+function Status()
+    if not state.installed then return 'not connected' end
+    if state.stats then return 'connected' end
+    return 'waiting for data'
 end

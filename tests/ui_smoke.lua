@@ -306,26 +306,119 @@ local prefs = import(MOD .. '/lua/prefs.lua')
 local provider = import(MOD .. '/lua/provider.lua')
 local ui = import(MOD .. '/lua/ui.lua')
 
-eq(catalog.RoguiStatCount(), 40, 'catalogue covers 40 stat cells')
-eq(table.getn(catalog.RoguiCategories()), 8, 'eight categories follow the mod lobby options')
+-- The catalogue mirrors the mod's own stat panel row for row: 49 rows after
+-- the 40-cell draft, because the mod draws nine sections and one row per stat.
+eq(catalog.RoguiStatCount(), 49, 'catalogue covers the 49 rows of the mod panel')
+eq(table.getn(catalog.RoguiCategories()), 9, 'nine sections follow the mod panel')
 
 local health = catalog.RoguiStat('land_health')
 ok(health ~= nil, 'land health is in the catalogue')
-eq(catalog.RoguiFormatValue(health, 0.15), '+15%', 'percent value is signed')
+eq(health.source.domain, 'LAND', 'land health reads the LAND domain')
+eq(health.source.stat, 'HEALTH', 'land health reads the HEALTH stat')
+eq(catalog.RoguiStat('air_speed').na, true, 'air speed is marked as not applicable')
+eq(catalog.RoguiStat('structures_buildpower').source.kind, 'bp', 'build power comes from the bp block')
+eq(catalog.RoguiStat('special_killline').source.kind, 'tick', 'kill progress comes from the tick block')
+eq(catalog.RoguiFormatValue(health, 0.155), '+15.5%', 'percent value is signed and keeps a decimal')
 eq(catalog.RoguiFormatValue(health, -0.08), '-8%', 'negative value is signed')
-eq(catalog.RoguiFormatValue(health, 0), '0%', 'zero has no sign')
-eq(catalog.RoguiFormatValue(catalog.RoguiStat('drops_dropsize'), 3), '3', 'absolute value has no percent')
-eq(catalog.RoguiFormatValue(health, nil), '?', 'missing value is a question mark')
-eq(catalog.RoguiValueTone(0.2), 'good', 'tone: positive')
-eq(catalog.RoguiValueTone(-0.2), 'bad', 'tone: negative')
-eq(catalog.RoguiValueTone(0), 'zero', 'tone: zero')
-eq(catalog.RoguiValueTone(nil), 'unknown', 'tone: unknown')
+eq(catalog.RoguiFormatValue(health, 0), '-', 'zero is drawn as a dash, like the mod does')
+eq(catalog.RoguiFormatValue(health, nil), '-', 'missing value is a dash')
+eq(catalog.RoguiFormatValue(catalog.RoguiStat('land_aoe'), 3), '+3', 'splash is an absolute bonus')
+eq(catalog.RoguiFormatValue(catalog.RoguiStat('land_vet'), 2), '+2', 'veterancy is a level count')
+eq(catalog.RoguiFormatValue(catalog.RoguiStat('economy_income'), 1.5), '+1.5/s', 'income is per second')
+eq(catalog.RoguiFormatValue(catalog.RoguiStat('economy_masstotal'), 4000), '4000', 'mass total is a plain count')
+eq(catalog.RoguiFormatValue(catalog.RoguiStat('special_killline'), { have = 34, need = 60 }), '34/60', 'kill progress is have/need')
+eq(catalog.RoguiFormatValue(catalog.RoguiStat('air_speed'), nil), 'n/a', 'the air speed row says n/a')
+eq(catalog.RoguiValueTone(health, 0.2), 'good', 'tone: positive')
+eq(catalog.RoguiValueTone(health, -0.2), 'bad', 'tone: negative')
+eq(catalog.RoguiValueTone(health, 0), 'zero', 'tone: zero')
+eq(catalog.RoguiValueTone(health, nil), 'unknown', 'tone: unknown')
+eq(catalog.RoguiValueTone(catalog.RoguiStat('land_cost'), -0.06), 'good', 'tone: a cost discount is good')
+eq(catalog.RoguiValueTone(catalog.RoguiStat('land_cost'), 0.06), 'bad', 'tone: a cost increase is bad')
+eq(catalog.RoguiValueTone(catalog.RoguiStat('special_killline'), { have = 60, need = 60 }), 'good', 'tone: kill goal reached')
 eq(catalog.RoguiText({ us = 'Health', ru = 'Прочность' }, 'ru'), 'Прочность', 'russian text is used on ru clients')
+
+-- bridge: read the mod's real published state (Sync.RLX)
+local bridge = import(MOD .. '/lua/bridge.lua')
+_G.GetFocusArmy = function() return 1 end
+_G.SessionIsReplay = function() return false end
+local sent = {}
+_G.SimCallback = function(args) sent[table.getn(sent) + 1] = args end
+
+local fakeSync = { RLX = {
+    Stats = { [1] = {
+        pct = {
+            LAND = { HEALTH = 35, DAMAGE = -12, RANGE = 9, SPEED = 5, ROF = 6, AOE = 3 },
+            AIR = { HEALTH = 18 },
+            SHIELD = { STRENGTH = 25 },
+            MASS = { PRODUCTION = 15 },
+            HEALTHREGEN = { FLAT = 4, PCT = 8 },
+        },
+        cost = { LAND = -6, AIR = 4 },
+        bp = { ALL = 20 },
+        vet = { LAND = 2 },
+        income = 1.5,
+        massTotal = 4000,
+        spawned = 12,
+        picks = 7,
+        class = 'Vanguard',
+        classDesc = 'Front line',
+    } },
+    Tick = { killsOn = 1, killHave = { [1] = 34 }, killNeed = { [1] = 60 } },
+    Offers = { [1] = {
+        seq = 4, rev = 1, rerolls = 2, twice = 0,
+        cards = {
+            { id = 'plating', name = 'Reinforced Plating', category = 'Land', rarity = 'RARE',
+              detail = { 'Land health +18%', 'Land speed -6%' }, detailNeg = { 0, 1 } },
+            { id = 'cache', name = 'Orbital Cache', category = 'Economy', rarity = 'LEGENDARY',
+              detail = { 'Instantly gain 500 mass' }, detailNeg = { 2 } },
+        },
+    } },
+} }
+
+local rlxPayload, rlxSig = bridge.Read(fakeSync, catalog)
+ok(rlxPayload ~= false, 'bridge reads a Sync.RLX payload')
+eq(type(rlxSig), 'string', 'bridge returns a signature for change detection')
+eq(rlxPayload.stats.land_health, 0.35, 'percent values arrive in percent units and leave as fractions')
+eq(rlxPayload.stats.land_cost, -0.06, 'the cost block is inverted into a fraction')
+eq(rlxPayload.stats.land_aoe, 3, 'splash radius stays an absolute number')
+eq(rlxPayload.stats.land_vet, 2, 'veterancy levels are read from vet')
+eq(rlxPayload.stats.structures_buildpower, 0.2, 'build power comes from the bp block')
+eq(rlxPayload.stats.special_killline.have, 34, 'kill progress comes from the tick block')
+eq(rlxPayload.picks, 7, 'picks come from the stats block')
+eq(rlxPayload.className, 'Vanguard', 'the class name is carried for the header')
+eq(table.getn(rlxPayload.offer), 2, 'both offered cards are mapped')
+eq(rlxPayload.offerSerial, 4001, 'offer serial combines seq and rev')
+eq(rlxPayload.offer[1].rarity, 'rare', 'rarity is lower-cased for the theme')
+eq(rlxPayload.offer[1].category, 'land', 'the mod category label maps to a catalogue category')
+eq(rlxPayload.offer[1].lines[2].tone, 'bad', 'a negative detail line is marked bad')
+eq(rlxPayload.offer[2].lines[1].tone, 'note', 'a note detail line is marked as a note')
+
+-- A second read with the same state must not change the signature.
+local againPayload, againSig = bridge.Read(fakeSync, catalog)
+eq(againSig, rlxSig, 'unchanged state keeps the same signature')
+
+-- Picking goes through the mod's own SimCallback, after the arming delay.
+eq(bridge.Pick(1), false, 'a pick is refused while the window is still arming')
+bridge.Tick(1)
+eq(bridge.Pick(2), true, 'a pick is sent once the window is armed')
+eq(sent[1].Func, 'RLX_Pick', 'the pick uses the mod callback name')
+eq(sent[1].Args.seq, 4, 'the pick carries the offer sequence')
+eq(sent[1].Args.choice, 2, 'the pick carries the chosen card')
+eq(sent[1].Args.army, 1, 'the pick carries the focused army')
+
+-- The answered offer must not come back on the next beat.
+local afterPayload, afterSig = bridge.Read(fakeSync, catalog)
+eq(afterPayload.offer, false, 'an answered offer is not offered again')
+ok(afterSig ~= rlxSig, 'answering changes the signature')
+
+-- Replay guard: no pick at all in a replay.
+_G.SessionIsReplay = function() return true end
+eq(bridge.Pick(1), false, 'a replay cannot pick')
 
 -- layout: auto preset follows the monitor
 local planWide = layout.RoguiPlan({
     widthUnits = 1920, heightUnits = 1080, preset = 'auto',
-    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 40,
+    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 49,
 })
 eq(planWide.preset, 'wide', '1920 design units choose the wide preset')
 ok(planWide.columns * planWide.rows >= 12, 'wide preset fits a decent row')
@@ -334,7 +427,7 @@ eq(planWide.rows <= 3, true, 'wide preset never grows past three rows')
 
 local planCompact = layout.RoguiPlan({
     widthUnits = 1366, heightUnits = 768, preset = 'auto',
-    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 40,
+    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 49,
 })
 eq(planCompact.preset, 'compact', '1366 design units choose the compact preset')
 ok(planCompact.rows <= 2, 'compact preset stays at two rows')
@@ -343,19 +436,19 @@ ok(planCompact.columns < planWide.columns, 'compact preset shows fewer columns p
 
 local planMinimal = layout.RoguiPlan({
     widthUnits = 1024, heightUnits = 768, preset = 'auto',
-    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 40,
+    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 49,
 })
 eq(planMinimal.preset, 'minimal', 'a small monitor falls back to one row')
 
 local planForced = layout.RoguiPlan({
     widthUnits = 3840, heightUnits = 2160, preset = 'minimal',
-    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 40,
+    cellW = 46, cellH = 50, gapX = 4, gapY = 4, padding = 8, headerH = 22, totalCells = 49,
 })
 eq(planForced.preset, 'minimal', 'a player choice overrides the automatic preset')
 
 local stats = catalog.RoguiStats()
 local placed = layout.RoguiArrangeCells(planWide, stats)
-eq(table.getn(placed), 40, 'all cells get a slot')
+eq(table.getn(placed), 49, 'all cells get a slot')
 local seenPage = {}
 local i
 for i = 1, table.getn(placed) do
@@ -396,7 +489,7 @@ local metadata = { location = MOD, uid = 'roguelike_ui_redesign_1', version = 1 
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')
-eq(state.cells, 40, 'panel draws every catalogue cell')
+eq(state.cells, 49, 'panel draws every catalogue cell')
 ok(state.visible, 'panel starts visible when the game UI is visible')
 eq(state.source, 'bridge', 'panel uses the pushed payload')
 ok(Mock.tooltipCount == 0, 'no tooltip before the mouse moves')
@@ -477,7 +570,7 @@ rootFrame.Width:Set(900)
 rootFrame.Height:Set(720)
 ui.RoguiRender()
 local narrow = ui.RoguiState()
-eq(narrow.pageCount, 3, 'a 900 unit wide screen paginates 40 cells into three pages')
+eq(narrow.pageCount, 4, 'a 900 unit wide screen paginates 49 cells into four pages')
 local visibleIcons = 0
 local _, control
 for _, control in ipairs(Mock.all) do

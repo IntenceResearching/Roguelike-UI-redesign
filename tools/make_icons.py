@@ -47,6 +47,8 @@ CAT = {
     'cat_economy': (127, 217, 196, 255),
     'cat_special': (224, 138, 192, 255),
     'cat_acu': (143, 184, 255, 255),
+    'cat_shield': (168, 154, 246, 255),
+    'cat_regen': (150, 226, 170, 255),
 }
 
 
@@ -336,6 +338,57 @@ def draw(name):
     elif name == 'close':
         c.line(18, 18, 46, 46, 6, STEEL)
         c.line(46, 18, 18, 46, 6, STEEL)
+    elif name == 'vet':
+        # Three chevrons: one per veterancy level.
+        for i, y in enumerate((16, 30, 44)):
+            c.line(16, y + 8, 32, y, 6, ROF)
+            c.line(48, y + 8, 32, y, 6, ROF)
+    elif name == 'income':
+        c.line(20, 52, 44, 22, 6, MASS)
+        c.poly([(32, 8), (52, 26), (38, 26), (38, 34), (26, 34), (26, 26), (12, 26)], MASS)
+        c.ring(48, 48, 10, 5, (232, 206, 140, 255))
+    elif name == 'mass_total':
+        # A stack of coins: total mass handed over.
+        c.rect(16, 44, 48, 50, MASS)
+        c.disc(32, 44, 16, MASS)
+        c.rect(16, 26, 48, 34, (120, 176, 236, 255))
+        c.disc(32, 26, 16, (120, 176, 236, 255))
+        c.rect(16, 14, 48, 20, (150, 206, 255, 255))
+        c.disc(32, 14, 16, (150, 206, 255, 255))
+    elif name == 'shield_size':
+        c.arc(32, 32, 24, 4, 0, 360, SHIELD)
+        c.arc(32, 32, 15, 3, 0, 360, SHIELD)
+        c.line(32, 20, 32, 44, 4, SHIELD)
+        c.line(20, 32, 44, 32, 4, SHIELD)
+        c.poly([(32, 4), (38, 12), (26, 12)], SHIELD)
+    elif name == 'regen_flat':
+        c.rect(26, 14, 38, 50, REGEN)
+        c.rect(14, 26, 50, 38, REGEN)
+        c.ring(46, 46, 10, 6, (110, 190, 140, 255))
+    elif name == 'spawned':
+        # Three small units stepping out of a box.
+        c.rect(8, 34, 26, 52, DROPS)
+        c.disc(40, 16, 8, DROPS)
+        c.rect(34, 24, 46, 40, DROPS)
+        c.disc(52, 34, 7, DROPS)
+        c.rect(46, 41, 58, 54, DROPS)
+    elif name == 'killline':
+        # Crosshair over a progress bar: kills towards the next pick.
+        c.arc(32, 30, 18, 4, 0, 360, DAMAGE)
+        c.line(32, 6, 32, 16, 4, DAMAGE)
+        c.line(32, 44, 32, 50, 4, DAMAGE)
+        c.line(8, 30, 18, 30, 4, DAMAGE)
+        c.line(46, 30, 56, 30, 4, DAMAGE)
+        c.rect(10, 54, 54, 60, (70, 84, 96, 255))
+        c.rect(10, 54, 34, 60, (144, 217, 154, 255))
+    elif name == 'cat_shield':
+        col = CAT['cat_shield']
+        c.poly([(32, 6), (54, 16), (54, 34), (32, 58), (10, 34), (10, 16)], col)
+        c.poly([(32, 14), (46, 21), (46, 33), (32, 48), (18, 33), (18, 21)], (28, 30, 46, 255))
+    elif name == 'cat_regen':
+        col = CAT['cat_regen']
+        c.arc(32, 32, 20, 10, 40, 320, col)
+        c.poly([(44, 8), (58, 16), (42, 22)], col)
     elif name == 'cost':
         c.ring(32, 32, 22, 16, (232, 206, 140, 255))
         c.rect(24, 24, 40, 40, (232, 206, 140, 255))
@@ -349,6 +402,8 @@ NAMES = [
     'mass', 'energy', 'regen', 'shield', 'dropsize', 'dropinterval', 'cost',
     'cat_land', 'cat_navy', 'cat_air', 'cat_structures', 'cat_drops', 'cat_economy',
     'cat_special', 'cat_acu',
+    'vet', 'income', 'mass_total', 'shield_size', 'regen_flat', 'spawned', 'killline',
+    'cat_shield', 'cat_regen',
     'gear', 'pin', 'collapse', 'arrow-left', 'arrow-right', 'close',
 ]
 

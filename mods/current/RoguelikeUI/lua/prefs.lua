@@ -27,6 +27,9 @@ function RoguiDefaults()
         x = nil,
         y = nil,
         source = 'auto',
+        -- 'hide' takes over Roguelike Mode's own stat panel; 'show' hands it
+        -- back for the players who want its AutoPick and Reset Picks controls.
+        originalPanel = 'hide',
     }
 end
 
@@ -48,6 +51,7 @@ function RoguiSanitize(stored)
     if isOneOf(stored.dock, { 'top', 'bottom', 'left', 'right' }) then config.dock = stored.dock end
     if isOneOf(stored.hideMode, { 'follow_ui', 'idle_fade', 'always' }) then config.hideMode = stored.hideMode end
     if isOneOf(stored.source, { 'auto', 'bridge', 'demo' }) then config.source = stored.source end
+    if isOneOf(stored.originalPanel, { 'hide', 'show' }) then config.originalPanel = stored.originalPanel end
     if stored.showZeros == true or stored.showZeros == false then config.showZeros = stored.showZeros end
     if stored.collapsed == true or stored.collapsed == false then config.collapsed = stored.collapsed end
     if stored.pinned == true or stored.pinned == false then config.pinned = stored.pinned end

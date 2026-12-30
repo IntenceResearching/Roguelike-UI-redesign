@@ -37,7 +37,7 @@ local S = {
     settingsOpen = false, destroyed = false,
 }
 
-local MAX_CELLS = 48
+local MAX_CELLS = 64
 local MAX_RAILS = 10
 local MAX_CARDS = 4
 
@@ -273,6 +273,7 @@ local function RenderCards(payload, visible)
         S.offerVisible = false
         return
     end
+    if S.rerollButton then MarkHidden(S.rerollButton, true) end
     local i
     for i = 1, MAX_CARDS do
         local slot = S.cardCells[i]
@@ -292,7 +293,7 @@ local function RenderCards(payload, visible)
             if category then slot.category:SetText(T(category.name)) end
             slot.category:SetColor(S.theme.RoguiCategoryColor(card.category))
             local line
-            for line = 1, 4 do
+            for line = 1, M('cardLines') do
                 local data = CardLine(card, line)
                 local control = slot.lines[line]
                 if data then
@@ -310,6 +311,16 @@ local function RenderCards(payload, visible)
             else
                 slot.hint:SetText('')
             end
+        end
+    end
+    if S.rerollButton then
+        local info = payload.offerInfo
+        local rerolls = info and info.rerolls or 0
+        if payload.origin == 'rlx' and rerolls > 0 then
+            S.rerollButton:SetText('REROLL ' .. tostring(rerolls))
+            MarkHidden(S.rerollButton, false)
+        else
+            MarkHidden(S.rerollButton, true)
         end
     end
     local count = table.getn(offer)
@@ -350,7 +361,31 @@ local function PickCard(index)
     if not payload or not payload.offer then return end
     local card = payload.offer[index]
     if not card then return end
-    LOG('card_pick index=' .. tostring(index) .. ' id=' .. tostring(card.id or card.title and card.title.us))
+    local cardId = card.id
+    if cardId == nil then
+        cardId = card.title
+        if type(cardId) == 'table' then cardId = cardId.us end
+    end
+    LOG('card_pick index=' .. tostring(index) .. ' id=' .. tostring(cardId))
+
+    if payload.origin == 'rlx' then
+        -- The roguelike mod owns the choice: it is sent through its own SimCallback
+        -- (RLX_Pick), and the window is hidden at once because the sim needs a
+        -- beat to clear the offer. The answered sequence is remembered so a
+        -- heartbeat republish cannot reopen it.
+        if not S.provider.RoguiPick(index) then
+            WARN_ONCE('pick_rejected', 'pick was not sent (replay, no army, or too early)')
+            return
+        end
+        S.provider.RoguiMarkAnswered(payload.offerSerial)
+        payload.offer = false
+        S.offerVisible = false
+        TreeVisible(S.cardWindow, false)
+        S.lastChange = S.clock
+        RoguiRender()
+        return
+    end
+
     local handler = rawget(_G, 'RoguelikeUI')
     if handler and type(handler.OnPick) == 'function' then
         local ok = pcall(handler.OnPick, card, index)
@@ -435,9 +470,9 @@ local function BuildCards()
         slot.title.Depth:Set(S.depth + 10)
         slot.lines = {}
         local line
-        for line = 1, 4 do
+        for line = 1, M('cardLines') do
             local control = Text(card, '', M('valueSize'))
-            S.Layout.AtLeftTopIn(control, card, sc(10), sc(58 + (line - 1) * 30))
+            S.Layout.AtLeftTopIn(control, card, sc(10), sc(56 + (line - 1) * 28))
             S.Layout.SetWidth(control, sc(cardW - 20))
             control:SetNewClipToWidth(true)
             control.Depth:Set(S.depth + 10)
@@ -467,6 +502,27 @@ local function BuildCards()
         S.cardCells[i] = slot
     end
     caption:SetText('CARD CHOICE')
+
+    -- Reroll lives on the same row as the caption: only shown when the lobby
+    -- allows it and the mod reports rerolls left.
+    local reroll = Text(window, '', M('smallSize'))
+    S.Layout.AtRightIn(reroll, window, sc(8))
+    S.Layout.AtTopIn(reroll, window, sc(8))
+    reroll:SetColor(color('accent'))
+    reroll:EnableHitTest()
+    reroll.Depth:Set(S.depth + 8)
+    reroll.HandleEvent = function(self, event)
+        if event.Type == 'ButtonRelease' then
+            local modifiers = event.Modifiers
+            if modifiers and modifiers.Left then
+                if S.provider.RoguiReroll() then LOG('reroll sent') end
+                return true
+            end
+        end
+        return false
+    end
+    S.rerollButton = reroll
+    MarkHidden(reroll, true)
 end
 
 local function BuildCells()
@@ -540,6 +596,10 @@ local function CycleConfig(key, values)
             S.config.y = nil
             Save()
             S.lastChange = S.clock
+            if key == 'originalPanel' then
+                -- Hand the mod's own stat panel back, or take it over again.
+                S.provider.RoguiSetOriginal(S.config.originalPanel == 'show', S.clock)
+            end
             RoguiRender()
             return
         end
@@ -670,6 +730,7 @@ local function BuildSettings()
         { key = 'hideMode', label = 'Hide', values = S.theme.RoguiEnums().hideModes },
         { key = 'showZeros', label = 'Show zero stats', values = { true, false } },
         { key = 'source', label = 'Data', values = { 'auto', 'bridge', 'demo' } },
+        { key = 'originalPanel', label = 'Mod panel', values = S.theme.RoguiEnums().originalPanels },
     }
     local menu = S.Group(S.panel)
     menu.Depth:Set(S.depth + 20)
@@ -744,6 +805,10 @@ function Create(metadata)
     S.prefs = import(location .. '/lua/prefs.lua')
     S.provider = import(location .. '/lua/provider.lua')
     S.provider.RoguiProviderInit({ catalog = S.catalog, location = location })
+    -- Take over the roguelike mod's own panels, in memory only: its stat panel
+    -- and its offer window are replaced by this one. If the mod is absent this
+    -- is a no-op and the provider falls back to the demo feed.
+    S.provider.RoguiTakeover()
 
     S.UI = import('/lua/ui/uiutil.lua')
     S.Layout = import('/lua/maui/layouthelpers.lua')
@@ -816,6 +881,7 @@ function Create(metadata)
         if S.destroyed then return end
         S.clock = S.clock + (delta or 0)
         S.tick = S.tick + (delta or 0)
+        S.provider.RoguiAdvance(delta or 0)
         if S.tick < 0.25 then return end
         S.tick = 0
         RoguiTick()
@@ -823,6 +889,8 @@ function Create(metadata)
 
     S.ready = true
     S.lastChange = S.clock
+    -- The player may have asked for the mod's own panel back.
+    S.provider.RoguiSetOriginal(S.config.originalPanel == 'show', S.clock)
     -- Resolve the data source before the first paint: otherwise the panel
     -- spends one frame empty while the timer waits for its first tick.
     RoguiTick()
@@ -838,13 +906,19 @@ function RoguiTick()
         S.source = source
         if payload then
             local serial = payload.offerSerial
-            if payload ~= S.payload or serial ~= S.offerSerial then
+            local fresh = serial ~= nil and serial ~= S.offerSerial
+            -- Repaint throttled: kill progress and income change every beat,
+            -- and a relayout of every cell on each of them is wasted work.
+            local due = S.clock - (S.lastPaint or -1) >= 0.2
+            if (payload ~= S.payload or fresh) and (fresh or due) then
                 S.payload = payload
+                S.lastPaint = S.clock
                 S.lastChange = S.clock
                 RoguiRender()
             end
         end
         ApplyVisibility()
+        S.provider.RoguiEnforceOriginal(S.clock)
         ShowOffer(S.payload)
     end)
     if not ok then
@@ -859,13 +933,24 @@ end
 --- the timer.
 function RoguiUpdate(payload)
     if not S.ready or S.destroyed then return end
+    -- Real source first: the roguelike mod publishes Sync.RLX on every beat and
+    -- the engine clears Sync after the frame, so it has to be read here.
+    local changed = false
+    local ok, adopted = pcall(S.provider.RoguiSync, rawget(_G, 'Sync'))
+    if ok then changed = adopted == true end
     if payload then
-        -- The sim sends a fresh table every beat; adopt it at most twice a
-        -- second so the panel is not relaid out on every sync.
-        if S.clock - (S.lastPush or -10) < 0.5 then return end
-        S.lastPush = S.clock
-        S.provider.RoguiPush(payload)
+        -- A companion that writes Sync.RoguelikeUI or calls Push directly. The
+        -- sim sends a fresh table every beat; adopt it at most twice a second
+        -- so the panel is not relaid out on every sync.
+        if S.clock - (S.lastPush or -10) >= 0.5 then
+            S.lastPush = S.clock
+            S.provider.RoguiPush(payload)
+            changed = true
+        end
     end
+    -- A new offer must be on screen immediately; anything else can wait for the
+    -- panel's own timer.
+    if changed then S.lastSyncRender = S.clock end
     RoguiTick()
 end
 
@@ -973,7 +1058,7 @@ local function RenderCells()
             local entry = S.filtered[slot.index]
             cell.SetEntry(entry)
             local value = payload and payload.stats and payload.stats[entry.id] or nil
-            local tone = S.catalog.RoguiValueTone(value)
+            local tone = S.catalog.RoguiValueTone(entry, value)
             S.Layout.SetDimensions(cell.bg, sc(plan.cellW), sc(plan.cellH))
             S.Layout.AtLeftTopIn(cell.bg, S.panel, sc(slot.x), sc(slot.y))
             cell.bg.Depth:Set(S.depth + 3)
@@ -1043,6 +1128,10 @@ local function RenderHeader()
     if S.source == 'demo' then
         S.badge:SetText('DEMO FEED')
         S.badge:SetColor(color('demoBadge'))
+    elseif payload and type(payload.className) == 'string' and payload.className ~= '' then
+        -- The mod's class system: which class this army picked, if any.
+        S.badge:SetText('CLASS ' .. string.upper(payload.className))
+        S.badge:SetColor(color('accent'))
     else
         S.badge:SetText('')
     end
@@ -1060,7 +1149,9 @@ local function RenderHeader()
         elseif row.key == 'showZeros' then
             text = value and 'yes' or 'no'
         elseif row.key == 'source' then
-            text = value .. ' (' .. tostring(S.source) .. ')'
+            text = tostring(value) .. ' (' .. tostring(S.source) .. ')'
+        elseif row.key == 'originalPanel' then
+            if value == 'show' then text = 'shown' else text = 'hidden' end
         end
         row.value:SetText(text)
     end
@@ -1116,6 +1207,10 @@ function RoguiState()
         offerPending = S.offerPending,
         settingsOpen = S.settingsOpen,
         payloadPicks = S.payload and S.payload.picks or nil,
+        className = S.payload and S.payload.className or nil,
+        offerSerial = S.payload and S.payload.offerSerial or nil,
+        rerolls = S.payload and S.payload.offerInfo and S.payload.offerInfo.rerolls or nil,
+        bridge = S.provider and S.provider.RoguiBridgeStatus() or nil,
         failures = S.failures,
     }
 end
