@@ -20,7 +20,10 @@ function RoguiDefaults()
         preset = 'auto',
         dock = 'top',
         hideMode = 'follow_ui',
-        showZeros = true,
+        -- "Changed only", like the original panel: the sheet shows the stats
+        -- that were actually touched and stays small until picks accumulate.
+        showZeros = false,
+        rails = false,
         collapsed = false,
         pinned = false,
         page = 0,
@@ -59,6 +62,7 @@ function RoguiSanitize(stored)
     if stored.collapsed == true or stored.collapsed == false then config.collapsed = stored.collapsed end
     if stored.pinned == true or stored.pinned == false then config.pinned = stored.pinned end
     if stored.tabHidden == true or stored.tabHidden == false then config.tabHidden = stored.tabHidden end
+    if stored.rails == true or stored.rails == false then config.rails = stored.rails end
     if type(stored.page) == 'number' and stored.page >= 0 then config.page = math.floor(stored.page) end
     if type(stored.x) == 'number' then config.x = stored.x end
     if type(stored.y) == 'number' then config.y = stored.y end

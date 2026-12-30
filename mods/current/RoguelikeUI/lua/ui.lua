@@ -214,7 +214,15 @@ local function RebuildPlan()
     for i = 1, table.getn(stats) do
         local entry = stats[i]
         local value = payload and payload.stats and payload.stats[entry.id] or nil
-        if S.config.showZeros or value == nil or value ~= 0 then
+        -- "Changed only", the way the original panel defaults: a stat that is
+        -- still at zero (or has no data at all) is not drawn, so an untouched
+        -- army does not get a wall of dashes across the screen.
+        local interesting = value ~= nil
+        if interesting and type(value) == 'number'
+            and value > -0.0005 and value < 0.0005 then
+            interesting = false
+        end
+        if S.config.showZeros or interesting then
             table.insert(filtered, entry)
         end
     end
@@ -233,9 +241,24 @@ local function RebuildPlan()
         padding = M('padding'),
         headerH = M('headerH'),
         railH = M('railH'),
+        hintH = M('hintH'),
+        maxColumns = M('maxColumns'),
+        rails = S.config.rails == true,
         totalCells = table.getn(filtered),
     })
     S.plan = plan
+    local signature = plan.preset .. ':' .. plan.columns .. 'x' .. plan.rows
+        .. ':' .. plan.pageCount .. ':' .. table.getn(filtered) .. ':' .. tostring(S.config.showZeros)
+    if signature ~= S.planSig then
+        S.planSig = signature
+        LOG('plan preset=' .. plan.preset
+            .. ' cols=' .. tostring(plan.columns)
+            .. ' rows=' .. tostring(plan.rows)
+            .. ' pages=' .. tostring(plan.pageCount)
+            .. ' cells=' .. tostring(table.getn(filtered))
+            .. ' units=' .. tostring(math.floor(widthUnits)) .. 'x' .. tostring(math.floor(heightUnits))
+            .. ' zeros=' .. tostring(S.config.showZeros))
+    end
     S.pageCount = plan.pageCount
     if S.page >= S.pageCount then S.page = S.pageCount - 1 end
     if S.page < 0 then S.page = 0 end
@@ -747,6 +770,7 @@ local function BuildSettings()
         { key = 'dock', label = 'Dock', values = S.theme.RoguiEnums().docks },
         { key = 'hideMode', label = 'Hide', values = S.theme.RoguiEnums().hideModes },
         { key = 'showZeros', label = 'Show zero stats', values = { true, false } },
+        { key = 'rails', label = 'Category rails', values = { false, true } },
         { key = 'source', label = 'Data', values = { 'auto', 'bridge', 'demo' } },
         { key = 'originalPanel', label = 'Mod panel', values = S.theme.RoguiEnums().originalPanels },
     }
@@ -1006,6 +1030,13 @@ function Create(metadata)
     BuildCells()
     BuildSettings()
 
+    local empty = Text(panel, '', M('valueSize'))
+    empty:SetColor(color('textDim'))
+    empty:SetNewClipToWidth(true)
+    empty.Depth:Set(depth + 5)
+    S.empty = empty
+    MarkTreeHidden(empty, true)
+
     -- Swallow clicks so the map does not receive them.
     local function Swallow(self, event)
         local kind = event.Type
@@ -1059,6 +1090,9 @@ function RoguiTick()
     if not S.ready or S.destroyed then return end
     local ok, err = pcall(function()
         local payload, source = S.provider.RoguiRefresh(S.config.source, S.clock)
+        if source ~= S.source then
+            LOG('source ' .. tostring(S.source) .. ' -> ' .. tostring(source))
+        end
         S.source = source
         if payload then
             local serial = payload.offerSerial
@@ -1195,6 +1229,19 @@ end
 
 local function RenderCells()
     local plan = S.plan
+    if S.empty then
+        local nothing = table.getn(S.filtered or {}) == 0
+        MarkTreeHidden(S.empty, not nothing or S.collapsed)
+        if nothing and not S.collapsed then
+            S.empty:SetText(T({
+                us = 'No stats yet - take a card',
+                ru = 'Статов пока нет — возьмите карту',
+            }))
+            S.Layout.SetDimensions(S.empty, sc(plan.width - plan.padding * 2), sc(M('valueSize') + 4))
+            S.Layout.AtLeftTopIn(S.empty, S.panel, sc(plan.padding), sc(plan.headerH + 6))
+            S.empty.Depth:Set(S.depth + 5)
+        end
+    end
     local placed = S.placed or {}
     local payload = S.payload
     local collapsed = S.collapsed
@@ -1249,7 +1296,12 @@ local function RenderCells()
                     S.Layout.AtLeftTopIn(rail.bg, S.panel, sc(slot.x), sc(slot.y - M('railH') - 2))
                     rail.bg:SetSolidColor(color('rail'))
                     rail.bg.Depth:Set(S.depth + 2)
-                    local showLabel = plan.showHeader
+                    -- A label that cannot fit is worse than no label: it gets
+                    -- clipped to 'Shiel' / 'Econo'. Measure crudely (FA gives no
+                    -- text advance here) and fall back to the icon alone.
+                    local labelText = T(category.name)
+                    local maxChars = math.floor((plan.cellW - 15) / (M('smallSize') * 0.52))
+                    local showLabel = plan.showHeader and string.len(labelText) <= maxChars
                     MarkHidden(rail.label, not showLabel)
                     S.Layout.SetDimensions(rail.icon, sc(11), sc(11))
                     S.Layout.AtLeftTopIn(rail.icon, rail.bg, sc(2), sc(2))
@@ -1259,7 +1311,7 @@ local function RenderCells()
                         S.Layout.AtLeftTopIn(rail.label, rail.bg, sc(15), sc(0))
                         S.Layout.SetWidth(rail.label, sc(plan.cellW - 16))
                         rail.label:SetNewClipToWidth(true)
-                        rail.label:SetText(T(category.name))
+                        rail.label:SetText(labelText)
                     end
                 end
             end
@@ -1306,6 +1358,8 @@ local function RenderHeader()
             elseif value == 'always' then text = 'always on' end
         elseif row.key == 'showZeros' then
             text = value and 'yes' or 'no'
+        elseif row.key == 'rails' then
+            text = value and 'on' or 'off'
         elseif row.key == 'source' then
             text = tostring(value) .. ' (' .. tostring(S.source) .. ')'
         elseif row.key == 'originalPanel' then
@@ -1345,6 +1399,12 @@ function RoguiDestroy()
     S.panel = false
     S.cardWindow = false
     S.ready = false
+end
+
+--- The live configuration table (same object the settings menu edits). Exposed
+--- so a test, or a companion mod, can flip a switch without a click.
+function RoguiSettings()
+    return S.config
 end
 
 --- Small read-only snapshot of the panel state. Used by the smoke tests and

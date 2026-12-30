@@ -363,3 +363,11 @@ body {
 .rogui-tab:hover { background: #242f40; }
 .rogui-tab img { width: 10px; height: 10px; opacity: 0.9; }
 .rogui-tab.vertical { width: 14px; height: 26px; }
+
+/* The empty sheet: a header and one line, no grid of dashes. */
+.rogui-panel .empty-hint {
+  display: none;
+  padding: 4px 10px 6px;
+  font-size: 11px;
+  color: var(--text-dim, #8fa0ad);
+}

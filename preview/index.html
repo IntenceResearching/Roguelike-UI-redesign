@@ -23,9 +23,9 @@
     <section>
       <h2>Монитор</h2>
       <div class="seg" id="resolutions">
-        <button data-w="1366" data-h="768">1366×768</button>
+        <button data-w="1366" data-h="768" class="on">1366×768</button>
         <button data-w="1600" data-h="900">1600×900</button>
-        <button data-w="1920" data-h="1080" class="on">1920×1080</button>
+        <button data-w="1920" data-h="1080">1920×1080</button>
         <button data-w="2560" data-h="1440">2560×1440</button>
       </div>
       <label class="row">
@@ -56,8 +56,13 @@
         <button data-v="idle_fade">По простою (eco-like)</button>
         <button data-v="always">Всегда на экране</button>
       </div>
+      <label class="row">
+        <span>Взято карт</span>
+        <input type="range" id="pickCount" min="0" max="49" step="1" value="12">
+        <output id="pickCountOut">12</output>
+      </label>
       <label class="row check">
-        <input type="checkbox" id="showZeros" checked>
+        <input type="checkbox" id="showZeros">
         <span>Показывать нулевые статы</span>
       </label>
     </section>
@@ -124,6 +129,7 @@
             <span class="rogui-badge" id="badge">DEMO FEED</span>
             <span class="rogui-buttons" id="buttons"></span>
           </div>
+          <div class="empty-hint">Статов пока нет — возьмите карту</div>
           <div class="rogui-grid" id="grid"></div>
           <div class="rogui-settings" id="settings"></div>
         </div>

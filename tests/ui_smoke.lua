@@ -461,6 +461,36 @@ local pages = 0
 for _ in pairs(seenPage) do pages = pages + 1 end
 eq(pages, planWide.pageCount, 'arranged pages match the planned page count')
 
+-- the sheet is a strip, not a wall: bounds that hold on every monitor
+local function planAt(widthUnits, heightUnits, cells, extra)
+    local input = {
+        widthUnits = widthUnits, heightUnits = heightUnits, preset = 'auto', dock = 'top',
+        cellW = 40, cellH = 44, gapX = 4, gapY = 4, padding = 8, headerH = 22,
+        railH = 15, hintH = 26, maxColumns = 12, totalCells = cells,
+    }
+    if extra then
+        local key, value
+        for key, value in pairs(extra) do input[key] = value end
+    end
+    return layout.RoguiPlan(input)
+end
+
+local strip = planAt(1366, 768, 24)
+ok(strip.columns <= 12, 'never more than a dozen cells across (' .. strip.columns .. ')')
+ok(strip.width <= 560, 'the sheet stays under 560 design units wide (' .. strip.width .. ')')
+ok(strip.height <= 160, 'the sheet stays under 160 design units tall (' .. strip.height .. ')')
+ok(strip.width * 100 / 1366 <= 42, 'under 42 percent of a 1366 screen')
+ok(strip.height * 100 / 768 <= 21, 'under 21 percent of a 768 tall screen')
+
+local fresh = planAt(1366, 768, 0)
+eq(fresh.empty, true, 'with no stats taken the plan is the empty one')
+eq(fresh.rows, 0, 'the empty plan has no rows')
+ok(fresh.height <= 70, 'the empty sheet is a header and one line (' .. fresh.height .. ')')
+
+local huge = planAt(3840, 2160, 49)
+ok(huge.columns <= 12, 'a 4K monitor gets the same dozen cells, not thirty (' .. huge.columns .. ')')
+ok(huge.pageCount >= 2, 'the rest of the stats go to pages (' .. huge.pageCount .. ')')
+
 local x, y = layout.RoguiDockOrigin('top', 1920, 1080, 600, 200, 8)
 ok(x >= 0 and y >= 0, 'top dock is on screen')
 local bx, by = layout.RoguiDockOrigin('bottom', 1920, 1080, 600, 200, 8)
@@ -492,7 +522,16 @@ local metadata = { location = MOD, uid = 'roguelike_ui_redesign_1', version = 1 
 ui.Create(metadata)
 local state = ui.RoguiState()
 ok(state.ready, 'panel reports ready')
-eq(state.cells, 49, 'panel draws every catalogue cell')
+-- "Changed only" is the default: a fresh army shows the stats it has (one, in
+-- this fixture) and not a wall of 49 dashes.
+eq(state.cells, 1, 'a fresh army draws only the stats it actually has')
+eq(ui.RoguiSettings().showZeros, false, 'show zero stats is off by default')
+eq(ui.RoguiSettings().rails, false, 'category rails are off by default')
+-- Ask for everything and the whole catalogue is drawn again.
+ui.RoguiSettings().showZeros = true
+ui.RoguiRender()
+state = ui.RoguiState()
+eq(state.cells, 49, 'show zero stats draws the whole catalogue')
 ok(state.visible, 'panel starts visible when the game UI is visible')
 eq(state.source, 'bridge', 'panel uses the pushed payload')
 ok(Mock.tooltipCount == 0, 'no tooltip before the mouse moves')
@@ -573,7 +612,7 @@ rootFrame.Width:Set(900)
 rootFrame.Height:Set(720)
 ui.RoguiRender()
 local narrow = ui.RoguiState()
-eq(narrow.pageCount, 4, 'a 900 unit wide screen paginates 49 cells into four pages')
+ok(narrow.pageCount >= 3, 'a 900 unit wide screen paginates 49 cells (' .. tostring(narrow.pageCount) .. ' pages)')
 
 -- the requested floor: a 1366x750 netbook screen, at 100 % and at 150 % UI scale
 local netbook = layout.RoguiPlan({

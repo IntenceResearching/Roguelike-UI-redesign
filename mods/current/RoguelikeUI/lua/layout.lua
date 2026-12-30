@@ -38,7 +38,15 @@ function RoguiPlan(input)
     local cellH = input.cellH or 50
     local gapX = input.gapX or 4
     local gapY = input.gapY or 4
+    -- Three rows only belong on a big screen: on a netbook they turn the sheet
+    -- into a wall that covers the map.
     local rowsAllowed = maxRows[preset] or 1
+    -- Three rows only belong on a 1920x1080 or bigger screen with the wide
+    -- preset explicitly chosen; everywhere else the sheet stays at two rows.
+    if preset == 'wide' and ((input.widthUnits or 0) < 1900 or (input.heightUnits or 0) < 1000) then
+        rowsAllowed = 2
+    end
+    if preset == 'wide' and (input.widthUnits or 0) < 1920 then rowsAllowed = 2 end
 
     -- Docked to the left or right edge the strip is narrower on purpose: it
     -- must not eat the map when the player keeps it there.
@@ -49,8 +57,8 @@ function RoguiPlan(input)
     -- A cap per preset keeps the sheet from becoming a full-width wall of
     -- cells: the wide preset may use 64 percent of the screen, the compact one
     -- 78 percent, the minimal one 90 percent.
-    local fraction = 0.64
-    if preset == 'compact' then fraction = 0.78 elseif preset == 'minimal' then fraction = 0.9 end
+    local fraction = 0.52
+    if preset == 'compact' then fraction = 0.56 elseif preset == 'minimal' then fraction = 0.6 end
     local capped = floor(input.widthUnits * fraction)
     if available > capped then available = capped end
     if available < cellW + padding * 2 then available = cellW + padding * 2 end
@@ -59,6 +67,9 @@ function RoguiPlan(input)
     if columns < 1 then columns = 1 end
     local maxColumns = floor((input.widthUnits - padding * 2 + gapX) / (cellW + gapX))
     if columns > maxColumns then columns = maxColumns end
+    -- The sheet is a strip, not a wall: never more than a dozen cells across,
+    -- even on a 4K monitor, and the extra stats go to the next page.
+    if input.maxColumns and columns > input.maxColumns then columns = input.maxColumns end
 
     local rows = rowsAllowed
     local capacity = columns * rows
@@ -76,15 +87,61 @@ function RoguiPlan(input)
     end
 
     local railH = input.railH or 15
-    local showRail = preset ~= 'minimal'
+    -- Category rails are opt-in: the 2 px accent bar on every cell already
+    -- carries the category colour, and a rail row costs 17 units of height that
+    -- a 768-tall screen does not have to spare.
+    local showRail = input.rails
+    if showRail == nil then showRail = false end
     local railOffset = 0
     if showRail then railOffset = railH + 2 end
+    local headerH = input.headerH or 22
+    local hintH = input.hintH or 26
+
+    -- Nothing to show yet: a narrow header plus one line of text, not an empty
+    -- grid of dashes. The sheet grows only as stats are actually taken.
+    if total == 0 then
+        return {
+            preset = preset,
+            columns = 0,
+            rows = 0,
+            capacity = 0,
+            pageCount = 1,
+            width = input.minWidth or 220,
+            height = padding * 2 + headerH + hintH,
+            padding = padding,
+            cellW = cellW,
+            cellH = cellH,
+            gapX = gapX,
+            gapY = gapY,
+            headerH = headerH,
+            railH = railH,
+            railOffset = railOffset,
+            showRail = false,
+            showHeader = false,
+            showValues = true,
+            dock = input.dock or 'top',
+            empty = true,
+        }
+    end
 
     local width = padding * 2 + columns * cellW + (columns - 1) * gapX
-    local height = padding * 2 + (input.headerH or 22) + railOffset
+    local height = padding * 2 + headerH + railOffset
         + rows * cellH + (rows - 1) * gapY
-    if total == 0 then
-        width = input.minWidth or 220
+
+    -- Height guard: the sheet never takes more than a third of the screen.
+    -- Dropping a row paginates instead of covering the map.
+    local limit = floor((input.heightUnits or 1080) * 0.26)
+    local guard = 0
+    while rows > 1 and height > limit and guard < 6 do
+        rows = rows - 1
+        capacity = columns * rows
+        if total > capacity then
+            pageCount = floor((total + capacity - 1) / capacity)
+        else
+            pageCount = 1
+        end
+        height = padding * 2 + headerH + railOffset + rows * cellH + (rows - 1) * gapY
+        guard = guard + 1
     end
 
     return {

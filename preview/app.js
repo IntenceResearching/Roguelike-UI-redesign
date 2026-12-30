@@ -10,8 +10,10 @@
 
   const CAT = window.ROGUI_CATALOG;
   const M = {
-    cellW: 46, cellH: 50, gapX: 4, gapY: 4,
-    padding: 8, headerH: 22, railH: 15, iconTop: 5, valueTop: 29,
+    cellW: 40, cellH: 44, gapX: 4, gapY: 4,
+    padding: 8, headerH: 22, railH: 15, iconTop: 4, valueTop: 25,
+    // hard bound: the sheet is a strip, not a wall (see RoguiPlan)
+    maxColumns: 12, hintH: 26,
     cardW: 168, cardH: 236, cardGap: 6, cardLines: 6,
   };
 
@@ -85,7 +87,8 @@
   const state = {
     width: 1920, height: 1080, uiScale: 1.0,
     preset: 'auto', dock: 'top', hideMode: 'follow_ui',
-    showZeros: true, scenario: 'none', offer: true, pinned: false, lang: 'ru',
+    showZeros: false, rails: false, pickCount: 12,
+    scenario: 'none', offer: true, pinned: false, lang: 'ru',
     page: 0, settingsOpen: false, collapsed: false,
     x: null, y: null,
     stats: Object.assign({}, DEMO_STATS),
@@ -189,11 +192,14 @@
   function planGrid() {
     const designWidth = state.width / state.uiScale;
     const preset = presetFor(designWidth, state.preset);
-    const rowsAllowed = MAX_ROWS[preset];
+    const designHeight = state.height / state.uiScale;
+    // Three rows only on a 1920x1080 screen with the wide preset chosen.
+    let rowsAllowed = MAX_ROWS[preset];
+    if (preset === 'wide' && (designWidth < 1900 || designHeight < 1000)) rowsAllowed = 2;
     const narrow = state.dock === 'left' || state.dock === 'right';
     const percent = narrow ? 0.55 : 1;
     let available = Math.floor((designWidth - M.padding * 2) * percent);
-    const fraction = preset === 'compact' ? 0.78 : preset === 'minimal' ? 0.9 : 0.64;
+    const fraction = preset === 'compact' ? 0.56 : preset === 'minimal' ? 0.6 : 0.52;
     const capped = Math.floor(designWidth * fraction);
     if (available > capped) available = capped;
     if (available < M.cellW + M.padding * 2) available = M.cellW + M.padding * 2;
@@ -201,6 +207,7 @@
     if (columns < 1) columns = 1;
     const maxColumns = Math.floor((designWidth - M.padding * 2 + M.gapX) / (M.cellW + M.gapX));
     if (columns > maxColumns) columns = maxColumns;
+    if (columns > M.maxColumns) columns = M.maxColumns;
 
     const cells = visibleStats();
     let rows = rowsAllowed;
@@ -210,19 +217,46 @@
       if (needed < rows) rows = needed;
       capacity = columns * rows;
     }
-    const pageCount = capacity > 0 && cells.length > capacity ? Math.ceil(cells.length / capacity) : 1;
-    const showRail = preset !== 'minimal';
+    let pageCount = capacity > 0 && cells.length > capacity ? Math.ceil(cells.length / capacity) : 1;
+    const showRail = state.rails === true;
     const railOffset = showRail ? M.railH + 2 : 0;
+
+    // Nothing taken yet: a narrow header and one line of text, not an empty grid.
+    if (cells.length === 0) {
+      return {
+        preset, designWidth, columns: 0, rows: 0, capacity: 0, pageCount: 1,
+        width: 220, height: M.padding * 2 + M.headerH + M.hintH,
+        cells, showRail: false, railOffset: 0, empty: true,
+      };
+    }
+
     const width = M.padding * 2 + columns * M.cellW + (columns - 1) * M.gapX;
-    const height = M.padding * 2 + M.headerH + railOffset + rows * M.cellH + (rows - 1) * M.gapY;
+    let height = M.padding * 2 + M.headerH + railOffset + rows * M.cellH + (rows - 1) * M.gapY;
+
+    // Height guard: never more than 26 percent of the screen; drop a row and
+    // paginate instead.
+    const limit = Math.floor(designHeight * 0.26);
+    while (rows > 1 && height > limit) {
+      rows -= 1;
+      capacity = columns * rows;
+      pageCount = cells.length > capacity ? Math.ceil(cells.length / capacity) : 1;
+      height = M.padding * 2 + M.headerH + railOffset + rows * M.cellH + (rows - 1) * M.gapY;
+    }
     return { preset, designWidth, columns, rows, capacity, pageCount, width, height, cells, showRail, railOffset };
   }
 
+  // Only the stats that were actually taken are drawn ("changed only"), and the
+  // slider decides how many cards have been taken so far.
+  function valueOf(stat, index) {
+    if (index >= state.pickCount) return 0;
+    return state.stats[stat.id];
+  }
+
   function visibleStats() {
-    return CAT.stats.filter((stat) => {
+    return CAT.stats.filter((stat, index) => {
       if (state.showZeros) return true;
-      const value = state.stats[stat.id];
-      return value === undefined || value !== 0;
+      const value = valueOf(stat, index);
+      return value !== undefined && value !== 0;
     });
   }
 
@@ -393,6 +427,7 @@
         ['Причал', LABELS[state.dock] || state.dock, () => cycle('dock', ['top', 'bottom', 'left', 'right'])],
         ['Скрытие', LABELS[state.hideMode] || state.hideMode, () => cycle('hideMode', ['follow_ui', 'idle_fade', 'always'])],
         ['Нулевые статы', state.showZeros ? 'да' : 'нет', () => { state.showZeros = !state.showZeros; state.page = 0; render(); }],
+        ['Рейлы категорий', state.rails ? 'да' : 'нет', () => { state.rails = !state.rails; render(); }],
         ['Источник', 'Sync.RLX', () => {}],
         ['Панель мода', LABELS[state.originalPanel], () => {
           state.originalPanel = state.originalPanel === 'hide' ? 'show' : 'hide';
@@ -420,7 +455,7 @@
     let railCount = 0;
     placed.forEach((slot) => {
       if (slot.page !== state.page || state.collapsed) return;
-      const value = state.stats[slot.cell.id];
+      const value = valueOf(slot.cell, CAT.stats.indexOf(slot.cell));
       const cell = document.createElement('div');
       cell.className = 'cell';
       cell.style.left = slot.x * k + 'px';
@@ -605,8 +640,15 @@
     els.tabArrow.src = iconPath(arrow);
   }
 
+  function renderEmpty(plan) {
+    const hint = els.panel.querySelector('.empty-hint');
+    if (!hint) return;
+    hint.style.display = plan.empty ? 'block' : 'none';
+  }
+
   function render() {
     const extra = renderPanel();
+    renderEmpty(extra.plan);
     const visible = effectiveVisible();
     renderTab(parseFloat(els.panel.style.left) || 0, parseFloat(els.panel.style.top) || 0);
     renderHudState(visible, extra);
@@ -712,6 +754,13 @@
   segment('scenario', 'scenario');
   segment('languages', 'lang');
 
+  document.getElementById('pickCount').addEventListener('input', (event) => {
+    state.pickCount = +event.target.value;
+    document.getElementById('pickCountOut').textContent = event.target.value;
+    state.picks = state.pickCount;
+    state.page = 0;
+    render();
+  });
   document.getElementById('showZeros').addEventListener('change', (event) => {
     state.showZeros = event.target.checked;
     state.page = 0;
@@ -760,6 +809,8 @@
     document.getElementById('offer').checked = state.offer;
     document.getElementById('pinned').checked = state.pinned;
     document.getElementById('showZeros').checked = state.showZeros;
+    document.getElementById('pickCount').value = state.pickCount;
+    document.getElementById('pickCountOut').textContent = String(state.pickCount);
   }
 
   // faux order card grid

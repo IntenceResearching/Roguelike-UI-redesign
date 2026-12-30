@@ -58,18 +58,25 @@ local categoryAccent = {
 
 -- Design units. A cell is icon + value under it, as requested.
 local metrics = {
-    cellW        = 46,
-    cellH        = 50,
+    -- Smaller cells than the first draft: on a 1366x768 screen the sheet has to
+    -- read as a strip, not as a slab. 40x44 with a 19 px icon is still one
+    -- comfortably clickable target per stat.
+    cellW        = 40,
+    cellH        = 44,
     gapX         = 4,
     gapY         = 4,
     groupGap     = 9,
     padding      = 8,
     headerH      = 22,
     railH        = 15,
-    iconSize     = 22,
-    iconTop      = 5,
-    valueTop     = 29,
-    valueSize    = 12,
+    hintH        = 26,
+    iconSize     = 19,
+    iconTop      = 4,
+    valueTop     = 25,
+    valueSize    = 11,
+    -- Hard bound on how wide the sheet may get, whatever the monitor: twelve
+    -- cells is 540 design units, about 40 percent of a 1366-wide screen.
+    maxColumns   = 12,
     titleSize    = 13,
     smallSize    = 10,
     minWidth     = 220,
